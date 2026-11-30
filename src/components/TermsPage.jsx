@@ -12,7 +12,15 @@ function Points({ items }) {
 // Shared layout for the terms pages.
 // Each section: a heading plus, in this order, optional paragraphs, labelled points ([label, text]),
 // a bullet list, a table ({ head, rows }), trailing points (`after`) and a closing note.
-export default function TermsPage({ title, appliesTo, sections, contactTitle, contactText }) {
+export default function TermsPage({
+  title,
+  appliesTo,
+  sections,
+  contactTitle,
+  contactText,
+  effectiveDate = 'October 2026',
+  provider = 'ALEOS Hyperlocal Network ("ALEOS", "We", "Us", or "Our")',
+}) {
   return (
     <Layout>
       <article className="mx-auto max-w-3xl">
@@ -20,9 +28,9 @@ export default function TermsPage({ title, appliesTo, sections, contactTitle, co
 
         <dl className="mt-5 mb-8 grid gap-x-4 gap-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-[13px] sm:grid-cols-[auto_1fr]">
           <dt className="font-semibold text-slate-700">Effective Date</dt>
-          <dd className="m-0 text-slate-600">October 2026</dd>
+          <dd className="m-0 text-slate-600">{effectiveDate}</dd>
           <dt className="font-semibold text-slate-700">Platform Provider</dt>
-          <dd className="m-0 text-slate-600">ALEOS Hyperlocal Network ("ALEOS", "We", "Us", or "Our")</dd>
+          <dd className="m-0 text-slate-600">{provider}</dd>
           <dt className="font-semibold text-slate-700">Applies To</dt>
           <dd className="m-0 text-slate-600">{appliesTo}</dd>
         </dl>

@@ -4,88 +4,109 @@ const sections = [
   {
     title: 'Introduction & Acceptance of Terms',
     paragraphs: [
-      'By completing the registration process or displaying the ALEOS QR code at your store/establishment, you agree to be bound by these Terms & Conditions. If you do not agree with any part of these terms, you should not register or utilize the ALEOS platform.',
+      'These Merchant Terms & Conditions ("Terms") form a legally binding agreement between Riddhi Sree Agencies, a sole proprietorship having its principal place of business at 1st Floor, SES MASTER Building, Marpady Village, Moodbidri Taluk, Dakshina Kannada, Karnataka – 574227 ("ALEOS", "we", "us", or "our"), and the business entity or retail merchant registering on the ALEOS web application ("Merchant", "you", or "your").',
+      'By registering an account, completing KYC verification, using the Purchase Promotional Credits or Top up Campaign Quota facility, or displaying the ALEOS QR code at your establishment, you agree to be bound by these Terms. If you do not agree with any part of these Terms, you must not register or use the ALEOS web application.',
     ],
   },
   {
-    title: 'Onboarding & Account Registration',
+    title: 'Onboarding, KYC & Account Registration',
     points: [
       [
-        '100% Free Retail Onboarding',
-        'Registration and onboarding for offline retail shop merchants (e.g., Cafes, Salons, Mobile Stores, Grocery, Apparel) are completely free with ₹0 joining fee, ₹0 setup cost, and ₹0 monthly rental.',
+        'Zero-Cost Retail Onboarding',
+        'Storefront registration and listing on the ALEOS web application for offline retail merchants (including Cafes, Salons, Mobile Stores, Grocery, and Apparel) are offered at ₹0 joining fee, ₹0 setup cost, and ₹0 monthly listing fee.',
       ],
       [
-        'Self-Onboarding',
-        'Merchants may complete the registration and counter setup on their own mobile device in approximately two (2) minutes.',
+        'Self-Service Setup & KYC Verification',
+        'Merchants can register via the ALEOS web application on their mobile or desktop browser in approximately two (2) minutes. Before activating Purchase Promotional Credits or Claim Marketing Reimbursement features, Merchants must complete business and bank KYC verification by submitting valid registration proof (such as GST Certificate, Udyam/MSME Certificate, or Shop & Establishment Certificate), proprietor PAN details, and bank account verification matching the registered business name.',
       ],
       [
         'Accuracy of Information',
-        'You agree to provide accurate business details, store name, category, address, contact numbers, and payment verification credentials during registration.',
+        'You warrant that all business, store, tax, and bank details provided during registration and KYC are true, accurate, and kept current.',
       ],
     ],
   },
   {
-    title: 'Custom Offer Percentage & Margin Control',
+    title: 'Custom Offer Percentage, Margin Control & Modification Fee',
     points: [
       [
         'Merchant Autonomy',
-        "You have full control over setting your store's custom reward percentage (ranging typically from 2% to 20% or higher) based on your business margins.",
+        "You have independent control over setting your store's initial promotional reward percentage (typically ranging from 2% to 20% or higher) based on your commercial margins.",
       ],
       [
-        'Binding Rates',
-        "The active percentage set in your ALEOS Seller App at the time of a transaction will be the rate applied to the customer's gross bill amount.",
+        'Binding Campaign Rates',
+        "The active reward percentage configured in your ALEOS Seller Dashboard on the web application at the time a customer completes a verified transaction applies to that transaction's eligible gross bill amount.",
       ],
       [
-        'Updates to Offers',
-        'You may update or modify your offer percentage at any time through the ALEOS Seller App. Changes take effect immediately for subsequent transactions.',
-      ],
-    ],
-  },
-  {
-    title: 'Advance Merchant Fund, Wallet Float & Interest Terms',
-    points: [
-      [
-        'Advance Reserve Pool Requirement',
-        'To ensure instant payout of customer reward points and referral incentives, merchants agree to maintain an advance floating balance ("Merchant Reward Fund") in their ALEOS Seller Wallet. Reward points and referral cuts are disbursed from this pre-funded balance upon transaction completion.',
-      ],
-      [
-        'Float Funds & Interest Allocation',
-        'All unredeemed balances, advance deposits, and float funds maintained in ALEOS banking or escrow accounts are held in pooled accounts. Merchant acknowledges and agrees that any interest, treasury yield, or floating revenue accrued on these bank deposits shall belong exclusively to ALEOS and will be utilized to cover platform security, infrastructure maintenance, and payment processing fees.',
+        'Campaign Modification Fee (100 Credits per Edit)',
+        'While initial reward percentage configuration at onboarding is free, each subsequent edit or modification to your active reward percentage will incur a platform configuration fee of 100 Promotional Credits (Pts), deducted automatically from your Available Promotional Credits upon saving the updated rate. Updated percentages take effect immediately for subsequent transactions.',
       ],
     ],
   },
   {
-    title: 'Reward Issuance, Commission Split & Daily Withdrawal Limits',
+    title: 'Prepaid B2B Promotional Campaign Credits, RBI/PPI Compliance & Reimbursements',
     points: [
       [
-        'Pay-Only-On-Sale',
-        'ALEOS charges no baseline maintenance or transaction fees unless an actual customer completes a scan and transaction at your counter.',
+        'Prepaid B2B Marketing Credits (Non-PPI Structure)',
+        'To fund promotional customer loyalty discounts and referral rewards, Merchants use the Purchase Promotional Credits / Top up Campaign Quota feature in Indian Rupees (INR) through our authorized payment gateway. Available Promotional Credits represent strictly an advance B2B SaaS and promotional marketing service budget—not a deposit, stored-value account, current/savings balance, or Prepaid Payment Instrument (PPI) under Reserve Bank of India (RBI) guidelines—and carry zero interest or financial return.',
       ],
       [
-        'Reward Point Pool Distribution',
-        'When a customer transacts and earns points based on your active reward percentage, the total allocated reward pool is distributed as follows:',
+        'Closed-Loop Non-Cash Reward Structure',
+        'ALEOS Reward Points / Partner Store Discount Credits issued through the ALEOS web application are strictly non-cash, non-transferable promotional discount units redeemable solely when customers select Apply Reward Points for Instant Discount on eligible purchases at participating ALEOS partner stores. End consumers cannot convert ALEOS Reward Points into cash, bank balances, UPI transfers, or peer-to-peer money transfers.',
+      ],
+      [
+        '60-Day Customer Reward Point Validity',
+        'ALEOS Reward Points / Partner Store Discount Credits issued to customers from your promotional campaign are valid for sixty (60) days from the date of issuance, displayed on the web application under the notice "Promotional Credit Valid Until [DD/MM/YYYY]". Points unredeemed by the customer within 60 days automatically lapse upon expiry.',
+      ],
+      [
+        'Initial 3-Month Campaign Period',
+        'To support active merchant customer engagement and loyalty campaigns, a Merchant may submit their first Settle Promotional Rebate / Claim Marketing Reimbursement request for unutilized Available Promotional Credits only after completing three (3) months (90 days) from the date of their initial credit top-up on the ALEOS web application.',
+      ],
+      [
+        'Minimum Threshold & Maximum Settlement Limit (₹10,000 to ₹15,000)',
+        'After completing the initial 3-month period, Claim Marketing Reimbursement requests are accepted only when the Available Promotional Credits balance is above ₹10,000 (Rupees Ten Thousand), subject to a maximum settlement cap of ₹15,000 (Rupees Fifteen Thousand) per settlement window/day per registered business account. Balances of ₹10,000 or below must be utilized toward active promotional campaigns on the web application.',
+      ],
+      [
+        'Platform Settlement & Audit Fee (5% + GST)',
+        'Every approved Settle Promotional Rebate / Claim Marketing Reimbursement request for unutilized Available Promotional Credits is subject to a 5% Platform Settlement & Audit Fee (plus applicable GST) deducted from the gross refundable amount to cover reconciliation, audit review, and banking processing costs.',
+      ],
+      [
+        'Strict Request Window, Settlement Schedule & Source-Account Rule',
+        'Eligible Claim Marketing Reimbursement requests are accepted only on Monday, Wednesday, and Friday between 10:00 AM and 6:00 PM IST on the web application. The reimbursement request facility remains closed outside these designated days and hours, and no reimbursements are processed on other days. Requests submitted within an active window are reconciled and disbursed on the same working day or the next working day via NEFT/IMPS (excluding bank holidays), strictly back to the same KYC-verified business bank account registered by the Merchant.',
+      ],
+    ],
+  },
+  {
+    title: 'Reward Point Issuance, Fee Split & Disbursement Limits',
+    points: [
+      [
+        'Pay-Only-On-Sale Model',
+        'ALEOS does not charge a fixed monthly maintenance fee to standard retail storefront merchants. Platform service fees apply upon verified transactions and point issuances (alongside applicable campaign modification fees under Section 3).',
+      ],
+      [
+        'Promotional Reward Allocation',
+        'When a customer completes a qualifying transaction and earns ALEOS Reward Points under your active offer percentage, the allocated reward pool is distributed as follows:',
       ],
     ],
     list: [
-      '70% to Customer Wallet: Issued directly to the purchasing member as reward points for repeat redemptions across the ALEOS network.',
-      '10% to Referrer Pool: Distributed to the member or merchant who referred the buyer to the network. New customers who first join ALEOS at your counter count as your referrals, so this 10% comes back to your wallet.',
-      '20% ALEOS Platform Fee: Deducted automatically as the platform service fee upon point issuance. If the buyer has no referrer, the referrer share also goes to ALEOS (30% in total).',
+      '70% to Customer Reward Balance: Credited to the purchasing customer as ALEOS Reward Points / Partner Store Discount Credits redeemable only when choosing Apply Reward Points for Instant Discount on future purchases at participating ALEOS partner stores.',
+      '10% to Referral Rewards Pool ("Invite Friends & Unlock Shopping Rewards"): Credited as promotional rewards to the referring member or merchant. New customers who onboard onto the ALEOS web application via your store QR code are attributed to your store, crediting this 10% allocation back to your Available Promotional Credits.',
+      '20% ALEOS Platform Service Fee: Retained by ALEOS as a B2B SaaS and marketing facilitation fee upon point issuance (plus applicable GST, where applicable). Where no referrer is attached to the transaction, the unallocated 10% referral share is retained by ALEOS (30% total platform fee).',
     ],
     after: [
       [
-        'Daily Withdrawal Limit',
-        'To ensure network stability, risk management, and operational security, merchant balance payouts and wallet withdrawals are capped at a maximum of ₹5,000 per day per registered business account.',
+        'Scheduled Settlement Windows & ₹15,000 Disbursement Cap',
+        "Requests via Settle Promotional Rebate / Claim Marketing Reimbursement can be initiated only during the Monday, Wednesday, and Friday (10:00 AM – 6:00 PM IST) window and remain closed at all other times. Approved net reimbursement amounts (for requests above ₹10,000 and capped at ₹15,000 per settlement day, after deducting the 5% + GST Platform Settlement & Audit Fee) are disbursed to the Merchant's KYC-verified business bank account on the 3 working day via NEFT/IMPS (excluding bank holidays). Any remaining eligible balance above ₹15,000 may be claimed in subsequent scheduled windows.",
       ],
       [
-        'Transparency',
-        'All point distributions, wallet balances, and platform deductions are reflected transparently in real time on your ALEOS Seller Dashboard.',
+        'Real-Time Ledger Transparency',
+        'All Purchase Promotional Credits transactions, campaign modification deductions, ALEOS Reward Points issuances, platform fees, Platform Settlement & Audit Fee deductions, and payout statuses are displayed in real time on your ALEOS Seller Dashboard in the web application.',
       ],
     ],
   },
   {
     title: 'Non-Retail Tiered Subscriptions & B2B Listing Fees',
     paragraphs: [
-      'While retail merchant onboarding is 100% free, specialized service providers, B2B players, and promoters agree to the following fixed pricing models (exclusive of applicable taxes/GST):',
+      'While retail storefront registration on the web application is free, specialized service providers, B2B businesses, and event promoters are subject to the following fixed B2B SaaS/listing fees (exclusive of applicable GST):',
     ],
     table: {
       head: ['Category / Service Type', 'Target Entities', 'Fee / Billing Model'],
@@ -102,22 +123,22 @@ const sections = [
         ['Dealers', 'Authorized Brand Dealers', '₹999 + tax / month subscription'],
       ],
     },
-    note: 'Subscription payments are non-refundable once the listing or service period goes live.',
+    note: 'Subscription and listing fees are non-refundable once the listing or billing period is activated.',
   },
   {
-    title: 'Merchant Obligations & In-Store Guidelines',
+    title: 'Merchant Obligations & In-Store Conduct',
     points: [
       [
         'Display of QR Standee',
-        'Merchant agrees to display the official ALEOS QR standee or counter code visibly at the primary billing counter.',
+        'The Merchant agrees to display the official ALEOS QR standee or counter code prominently at the billing counter.',
       ],
       [
-        'Honor Rewards',
-        'Merchant must honor the reward point calculations processed via the app and must not charge additional hidden surcharges to customers using the ALEOS app.',
+        'Honoring Promotional Discounts',
+        'The Merchant must honor valid customer redemptions when customers select Apply Reward Points for Instant Discount through the ALEOS web application and must not add surcharges or inflate prices solely because a customer uses ALEOS.',
       ],
       [
-        'Quality of Goods & Services',
-        'Merchant remains solely responsible for the quality, safety, legality, and delivery of products or services sold at their physical store.',
+        'Product, Invoicing & Tax Responsibility',
+        'The Merchant is solely responsible for the quality, safety, legality, billing/invoicing, and applicable GST compliance of goods and services sold at its premises.',
       ],
     ],
   },
@@ -125,12 +146,12 @@ const sections = [
     title: 'Fraud Prevention & Account Misuse',
     points: [
       [
-        'Strict Zero-Tolerance for Fraud',
-        'Fake transactions, self-referral loops, artificial bill inflations, or fraudulent point generation schemes are strictly prohibited.',
+        'Zero Tolerance for Abuse',
+        'Fake or non-genuine transactions, artificial bill inflation, circular/self-referral loops, or manipulation of ALEOS Reward Points or Available Promotional Credits are strictly prohibited.',
       ],
       [
         'Audit & Suspension',
-        'ALEOS reserves the right to audit transaction logs and immediately suspend or terminate any merchant account suspected of fraudulent activities or policy abuse, forfeiting any pending platform payouts or balances.',
+        'ALEOS may audit transaction activity on the web application, place temporary holds on disputed Available Promotional Credits during review, and suspend or terminate accounts involved in fraud, KYC misrepresentation, or violation of these Terms.',
       ],
     ],
   },
@@ -138,25 +159,25 @@ const sections = [
     title: 'Cancellation & Termination',
     points: [
       [
-        'No Lock-In Contract',
-        'Retail merchants may suspend or cease participation on the ALEOS platform at any time without penalty or exit fees, subject to settlement of outstanding customer reward commitments.',
+        'No Lock-In for Storefront Listing',
+        'Retail merchants may deactivate their storefront listing on the web application at any time without exit penalties, subject to honoring previously issued ALEOS Reward Points redemptions and following the rules in Section 4 for any unutilized Available Promotional Credits.',
       ],
       [
         'Termination by ALEOS',
-        'ALEOS reserves the right to deactivate a merchant account for violation of these terms, non-compliance with local laws, or extended inactivity.',
+        'ALEOS may suspend or terminate a Merchant account for breach of these Terms, regulatory or legal requirements, or prolonged inactivity.',
       ],
     ],
   },
   {
     title: 'Limitation of Liability',
     paragraphs: [
-      'ALEOS acts solely as a technological enabler and customer discovery platform. ALEOS is not liable for store-level product disputes, customer payment defaults on merchant UPI, or indirect business loss.',
+      'ALEOS provides a B2B technology, discovery, and promotional marketing web application. ALEOS is not a bank, payment aggregator, or financial institution, and is not liable for store-level product or service disputes, direct payment failures between customers and merchants, or indirect or consequential damages to the extent permitted by applicable law.',
     ],
   },
   {
     title: 'Governing Law & Dispute Resolution',
     paragraphs: [
-      'These Terms and Conditions are governed by the laws of India. Any legal disputes arising out of or in connection with the platform shall be subject to the exclusive jurisdiction of the competent courts in Bengaluru, Karnataka, India.',
+      'These Terms are governed by the laws of India. Any dispute arising out of or relating to these Terms or the ALEOS web application shall be subject to the exclusive jurisdiction of the competent courts in Moodabidri / Mangaluru, Dakshina Kannada, Karnataka, India.',
     ],
   },
 ]
@@ -164,10 +185,10 @@ const sections = [
 export default function TermsMerchant() {
   return (
     <TermsPage
-      title="Merchant Terms & Conditions"
-      appliesTo={
-        'Registered Merchants, Retail Store Owners, Service Professionals, B2B Entities, and Event Organizers ("Merchant", "Seller", "You")'
-      }
+      title="Merchant Terms & Conditions — ALEOS"
+      effectiveDate="November 27, 2026"
+      provider="Riddhi Sree Agencies (www.aleos.co.in)"
+      appliesTo={'Business entities and retail merchants registering on the ALEOS web application ("Merchant", "you", or "your")'}
       sections={sections}
       contactTitle="Contact & Merchant Support"
       contactText="For onboarding support, terms clarification, or technical assistance"
