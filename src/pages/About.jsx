@@ -51,6 +51,20 @@ export default function About() {
         </div>
       </section>
 
+      {/* Legal owner of the brand */}
+      <section className="border-b border-slate-200 bg-brand-light/60">
+        <div className={`${containerClass} space-y-1 py-5 text-center text-sm leading-relaxed text-slate-600 sm:py-6 sm:text-[15px]`}>
+          <p className="m-0">
+            Aleos (
+            <a href="https://www.aleos.co.in" className="font-semibold text-brand-blue">
+              www.aleos.co.in
+            </a>
+            ) is owned and operated by <strong className="text-brand-navy">Riddhi Sree Agencies</strong>.
+          </p>
+          <p className="m-0">Riddhi Sree Agencies is the legal business entity behind the Aleos brand.</p>
+        </div>
+      </section>
+
       {/* Who we are */}
       <section className={`${containerClass} py-14 sm:py-24`}>
         <div className="grid items-center gap-8 lg:grid-cols-[3fr_2fr] lg:gap-14">

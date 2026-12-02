@@ -19,12 +19,16 @@ export default function TermsPage({
   contactTitle,
   contactText,
   effectiveDate = 'October 2026',
-  provider = 'ALEOS Hyperlocal Network ("ALEOS", "We", "Us", or "Our")',
+  provider = 'Riddhi Sree Agencies (www.aleos.co.in)',
 }) {
   return (
     <Layout>
       <article className="mx-auto max-w-3xl">
         <h1 className="m-0 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">{title}</h1>
+        <p className="mt-3 mb-0 text-sm leading-relaxed text-slate-600">
+          This policy is provided by <strong className="text-slate-800">Riddhi Sree Agencies</strong>, operating
+          www.aleos.co.in under the brand name Aleos.
+        </p>
 
         <dl className="mt-5 mb-8 grid gap-x-4 gap-y-1.5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-[13px] sm:grid-cols-[auto_1fr]">
           <dt className="font-semibold text-slate-700">Effective Date</dt>

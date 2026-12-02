@@ -96,8 +96,9 @@ export default function Layout({ children, bare = false }) {
         <div
           className={`${containerClass} flex flex-col items-center justify-between gap-3 py-6 text-[13px] text-slate-500 sm:flex-row`}
         >
-          <span className="flex flex-col items-center gap-0.5 sm:items-start">
-            <span>© {new Date().getFullYear()} ALEOS Rewards Network</span>
+          <span className="flex flex-col items-center gap-0.5 text-center sm:items-start sm:text-left">
+            <span>© {new Date().getFullYear()} Riddhi Sree Agencies. All rights reserved.</span>
+            <span>Aleos is a brand owned and operated by Riddhi Sree Agencies.</span>
             {/* Set by hand in src/version.js */}
             <span className="font-mono text-[11px] text-slate-400">v{APP_VERSION}</span>
           </span>
@@ -119,6 +120,12 @@ export default function Layout({ children, bare = false }) {
             </Link>
             <Link to="/terms/merchant" className="hover:text-slate-800">
               Merchant Terms
+            </Link>
+            <Link to="/privacy" className="hover:text-slate-800">
+              Privacy Policy
+            </Link>
+            <Link to="/contact" className="hover:text-slate-800">
+              Contact Us
             </Link>
           </div>
         </div>

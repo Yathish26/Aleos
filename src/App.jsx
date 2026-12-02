@@ -14,6 +14,8 @@ import AdminMemberProfile from './pages/AdminMemberProfile'
 import AdminMerchantProfile from './pages/AdminMerchantProfile'
 import TermsMember from './pages/TermsMember'
 import TermsMerchant from './pages/TermsMerchant'
+import PrivacyPolicy from './pages/PrivacyPolicy'
+import Contact from './pages/Contact'
 import NotFound from './pages/NotFound'
 
 function App() {
@@ -36,6 +38,8 @@ function App() {
         <Route path="/admin/members/:id" element={<AdminMemberProfile />} />
         <Route path="/terms/member" element={<TermsMember />} />
         <Route path="/terms/merchant" element={<TermsMerchant />} />
+        <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/contact" element={<Contact />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>

@@ -46,6 +46,15 @@ const PAGES = {
     title: `Merchant Terms & Conditions | ${SITE_NAME}`,
     description: 'Terms and conditions for ALEOS merchants: wallet, reward points, fees, withdrawals and approval.',
   },
+  '/privacy': {
+    title: `Privacy Policy | ${SITE_NAME}`,
+    description:
+      'How Riddhi Sree Agencies, operator of ALEOS (www.aleos.co.in), collects, uses and protects the personal information of members and merchants.',
+  },
+  '/contact': {
+    title: `Contact Us | ${SITE_NAME}`,
+    description: 'Contact ALEOS — a brand owned and operated by Riddhi Sree Agencies. Website: www.aleos.co.in.',
+  },
 }
 
 // Finds the <meta>/<link> tag matching `selector`, creating it from `attrs` if it isn't there yet
