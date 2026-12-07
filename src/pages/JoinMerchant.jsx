@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { api } from '../api'
 import Icon, { categoryIconNames, inlineIconClass } from '../components/Icon'
 import Layout from '../components/Layout'
+import { INDIAN_BANK_GROUPS, INDIAN_BANKS } from '../indianBanks'
+import { payWithRazorpay } from '../razorpay'
 import {
   btnPrimary,
   btnSecondary,
@@ -18,9 +20,10 @@ const RESEND_SECONDS = 30
 // The sign-up wizard, one screen per step
 const STEPS = [
   { label: 'Category', title: 'Are you a merchant?', text: 'Choose the category that best describes your business.' },
+  { label: 'Email', title: 'Verify your business email', text: 'We’ll send a 6-digit code to confirm it before you continue.' },
   { label: 'Business', title: 'Tell us about your business', text: 'Where your shop is and any licences you have.' },
-  { label: 'Owner', title: 'Owner & contact details', text: 'We’ll send a code to your email to confirm it.' },
-  { label: 'Bank', title: 'Bank account', text: 'Where your withdrawals are paid. We check it with a ₹1 transfer.' },
+  { label: 'Owner', title: 'Owner & contact details', text: 'Who runs the business and how we can reach you.' },
+  { label: 'Bank', title: 'Bank account', text: 'Where your withdrawals are paid.' },
   { label: 'Wallet', title: 'Wallet top-up & submit', text: 'Load points to give your customers, then send your application.' },
 ]
 
@@ -45,9 +48,10 @@ const emptyForm = {
 // Fields that only take digits, or are always upper case
 const digitsOnly = ['mobile', 'accountNumber', 'fssaiNumber', 'aadhaarNumber']
 const upperCase = ['ifsc', 'panNumber']
-// Editing any of these means the ₹1 bank check has to be done again
-const bankCheckFields = ['accountHolderName', 'ifsc', 'accountNumber']
-const BANK_POLL_MS = 3000
+// "Other" in the Bank Name drop-down: the merchant types the name instead
+const OTHER_BANK = '__other__'
+// inputClass greys out read-only fields, and browsers count a <select> as read-only — drop that for the drop-down
+const selectClass = inputClass.replace(/read-only:\S+\s*/g, '')
 
 // Must match GST_RATE on the server: ₹1 = 1 point, plus 18% GST (no convenience or onboarding fee).
 // The recharge amounts themselves are set by the admin and come from /merchants/categories.
@@ -118,7 +122,7 @@ export default function JoinMerchant() {
   const [fssaiCategories, setFssaiCategories] = useState([])
   const [loadError, setLoadError] = useState('')
   const [category, setCategory] = useState('')
-  // 0 = category, 1 = business, 2 = owner & contact, 3 = bank, 4 = wallet & submit
+  // 0 = category, 1 = email, 2 = business, 3 = owner & contact, 4 = bank, 5 = wallet & submit
   const [step, setStep] = useState(0)
   const [form, setForm] = useState(emptyForm)
   const [agreed, setAgreed] = useState(false)
@@ -131,11 +135,13 @@ export default function JoinMerchant() {
   const [otpMessage, setOtpMessage] = useState('')
   const [resendIn, setResendIn] = useState(0)
   const [sending, setSending] = useState(false)
+  // The code was checked by the server on step 2; the later steps still send it with their requests
+  const [emailVerified, setEmailVerified] = useState(false)
+  const [verifying, setVerifying] = useState(false)
 
-  // { id, status: 'pending' | 'verified' | 'failed', registeredName, failureReason } from the server
-  const [bankCheck, setBankCheck] = useState(null)
-  const [bankChecking, setBankChecking] = useState(false)
-  const [bankError, setBankError] = useState('')
+  // Picked "Other" in the Bank Name drop-down (a typed name that isn't in the list also counts)
+  const [otherBank, setOtherBank] = useState(false)
+  const bankChoice = otherBank || (form.bankName && !INDIAN_BANKS.includes(form.bankName)) ? OTHER_BANK : form.bankName
 
   const [payment, setPayment] = useState(null)
   const [paying, setPaying] = useState(false)
@@ -168,30 +174,16 @@ export default function JoinMerchant() {
     return () => clearTimeout(timer)
   }, [resendIn])
 
-  // While the bank is still answering, ask the server again every few seconds
-  const pendingCheckId = bankCheck?.status === 'pending' ? bankCheck.id : null
-  useEffect(() => {
-    if (!pendingCheckId) return
-    const timer = setTimeout(() => {
-      api(`/merchants/bank-verification/${pendingCheckId}?email=${encodeURIComponent(form.email.trim())}`)
-        .then((data) => setBankCheck(data.verification))
-        .catch((err) => {
-          setBankError(err.message)
-          setBankCheck(null)
-        })
-    }, BANK_POLL_MS)
-    return () => clearTimeout(timer)
-  }, [pendingCheckId, bankCheck, form.email])
-
   function update(field) {
     return (e) => {
       let value = e.target.value
       if (digitsOnly.includes(field)) value = value.replace(/\D/g, '')
       if (upperCase.includes(field)) value = value.toUpperCase()
       setForm((f) => ({ ...f, [field]: value }))
-      if (bankCheckFields.includes(field)) {
-        setBankCheck(null)
-        setBankError('')
+      // A payment belongs to the email it was made with
+      if (field === 'email') {
+        setPayment(null)
+        setPaymentError('')
       }
     }
   }
@@ -209,7 +201,9 @@ export default function JoinMerchant() {
 
   // What's missing on a step before Continue is allowed; '' when it's fine
   function stepProblem(n) {
-    if (n === 1) {
+    if (n === 0 && !category) return 'Please choose your business category.'
+    if (n === 1 && !emailVerified) return 'Please verify your email to continue.'
+    if (n === 2) {
       if (!form.businessName.trim()) return 'Please enter your business / shop name.'
       if (form.googleBusinessLink.trim() && !/^https?:\/\/\S+$/.test(form.googleBusinessLink.trim())) {
         return 'Google Business link must start with http:// or https:// — or leave it empty.'
@@ -218,10 +212,8 @@ export default function JoinMerchant() {
         return 'FSSAI number must be 14 digits — or leave it empty.'
       }
     }
-    if (n === 2) {
+    if (n === 3) {
       if (!form.ownerName.trim()) return 'Please enter the owner’s name.'
-      if (!otpSent) return 'Please verify your email — click "Send OTP".'
-      if (otp.length !== 6) return 'Please enter the 6-digit code we emailed you.'
       if (!/^\d{10}$/.test(form.mobile)) return 'Please enter a valid 10-digit mobile number.'
       if (form.aadhaarNumber && !/^[2-9]\d{11}$/.test(form.aadhaarNumber)) {
         return 'Aadhaar number must be 12 digits — or leave it empty.'
@@ -230,17 +222,24 @@ export default function JoinMerchant() {
         return 'PAN must look like ABCDE1234F — or leave it empty.'
       }
     }
-    if (n === 3) {
-      if (!form.bankName.trim()) return 'Please enter your bank name.'
+    if (n === 4) {
+      if (!form.bankName.trim()) {
+        return bankChoice === OTHER_BANK ? 'Please type your bank’s name.' : 'Please select your bank.'
+      }
       if (!form.accountHolderName.trim()) return 'Please enter the account holder name.'
       if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc.trim())) return 'Please enter a valid 11-character IFSC code, e.g. SBIN0001234.'
       if (!/^\d{9,18}$/.test(form.accountNumber)) return 'Account number must be 9 to 18 digits.'
-      if (bankCheck?.status !== 'verified') return 'Please verify your bank account — click "Verify Bank Account".'
     }
     return ''
   }
 
   function handleContinue() {
+    // The email step's one button sends the code, then checks it
+    if (step === 1 && !emailVerified) {
+      if (!otpSent) sendOtp()
+      else verifyEmail()
+      return
+    }
     const problem = stepProblem(step)
     if (problem) {
       setError(problem)
@@ -249,44 +248,19 @@ export default function JoinMerchant() {
     goTo(step + 1)
   }
 
-  async function verifyBank() {
-    setBankError('')
-    if (!otpSent || otp.length !== 6) {
-      setBankError('Please verify your email first (step 3).')
-      return
-    }
-    if (!form.accountHolderName.trim()) {
-      setBankError('Please enter the account holder name.')
-      return
-    }
-    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc.trim())) {
-      setBankError('Please enter a valid 11-character IFSC code, e.g. SBIN0001234.')
-      return
-    }
-    if (!/^\d{9,18}$/.test(form.accountNumber)) {
-      setBankError('Account number must be 9 to 18 digits.')
-      return
-    }
-    setBankChecking(true)
-    try {
-      const data = await api('/merchants/bank-verification', {
-        method: 'POST',
-        body: {
-          email: form.email.trim(),
-          otp: otp.trim(),
-          mobile: form.mobile,
-          accountHolderName: form.accountHolderName.trim(),
-          ifsc: form.ifsc.trim(),
-          accountNumber: form.accountNumber,
-        },
-      })
-      setBankCheck(data.verification)
-    } catch (err) {
-      setBankError(err.message)
-    } finally {
-      setBankChecking(false)
-    }
+  // The server said the email code is no longer good (expired, or too many tries): back to the email step to get
+  // a new one. The payment is kept — it still belongs to this email.
+  function requireEmailAgain() {
+    setOtpSent(false)
+    setOtp('')
+    setOtpMessage('')
+    setResendIn(0)
+    setEmailVerified(false)
+    goTo(1)
+    setError('Your email verification has expired. Please verify your email again to continue.')
   }
+
+  const isOtpError = (err) => /OTP/.test(err.message || '')
 
   async function sendOtp() {
     setError('')
@@ -312,23 +286,45 @@ export default function JoinMerchant() {
     }
   }
 
+  async function verifyEmail() {
+    setError('')
+    if (otp.length !== 6) {
+      setError('Please enter the 6-digit code we emailed you.')
+      return
+    }
+    setVerifying(true)
+    try {
+      await api('/auth/otp/verify', {
+        method: 'POST',
+        body: { email: form.email.trim(), otp: otp.trim(), purpose: 'merchant-join' },
+      })
+      setEmailVerified(true)
+      setOtpMessage('')
+      goTo(2)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setVerifying(false)
+    }
+  }
+
   function changeEmail() {
     setOtpSent(false)
     setOtp('')
     setOtpMessage('')
     setResendIn(0)
-    // A bank check and payment belong to the email they were done with
-    setBankCheck(null)
-    setBankError('')
+    setEmailVerified(false)
+    // A payment belongs to the email it was made with
     setPayment(null)
     setPaymentError('')
   }
 
-  // DUMMY payment for now — the server records it as paid without charging anything
+  // Razorpay Checkout: the server makes the order, the merchant pays in Razorpay's window, the server checks it.
+  // (With PAYMENT_MODE unset the server records a test payment straight away and answers { payment }.)
   async function paySignupFee() {
     setPaymentError('')
-    if (!otpSent || otp.length !== 6) {
-      setPaymentError('Please verify your email first (step 3).')
+    if (!emailVerified) {
+      setPaymentError('Please verify your email first (step 2).')
       return
     }
     if (!rechargeValid) {
@@ -337,15 +333,21 @@ export default function JoinMerchant() {
     }
     setPaying(true)
     try {
-      const data = await api('/merchants/signup-payment', {
+      const email = form.email.trim()
+      let data = await api('/merchants/signup-payment', {
         method: 'POST',
-        body: { email: form.email.trim(), otp: otp.trim(), rechargeAmount: rechargeValue },
+        body: { email, otp: otp.trim(), rechargeAmount: rechargeValue, mobile: form.mobile },
       })
+      if (data.checkout) {
+        const paid = await payWithRazorpay(data.checkout)
+        data = await api('/merchants/signup-payment/verify', { method: 'POST', body: { email, ...paid } })
+      }
       setPayment(data.payment)
       // If this email had already paid earlier, the server returns that payment — show what was actually paid
       setRechargeValue(data.payment.rechargeAmount)
     } catch (err) {
-      setPaymentError(err.message)
+      if (isOtpError(err)) requireEmailAgain()
+      else setPaymentError(err.message)
     } finally {
       setPaying(false)
     }
@@ -355,7 +357,7 @@ export default function JoinMerchant() {
     e.preventDefault()
     setError('')
     // Re-check every step in case something was changed after moving on
-    for (const n of [1, 2, 3]) {
+    for (const n of [0, 1, 2, 3, 4]) {
       const problem = stepProblem(n)
       if (problem) {
         setStep(n)
@@ -377,12 +379,13 @@ export default function JoinMerchant() {
       if (!asksFssai) delete body.fssaiNumber // only food businesses send it
       const data = await api('/merchants/register', {
         method: 'POST',
-        body: { ...body, category, otp: otp.trim(), bankVerificationId: bankCheck.id, signupPaymentId: payment._id },
+        body: { ...body, category, otp: otp.trim(), signupPaymentId: payment._id },
       })
       setSubmitted(data.merchant)
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (err) {
-      setError(err.message)
+      if (isOtpError(err)) requireEmailAgain()
+      else setError(err.message)
     } finally {
       setSubmitting(false)
     }
@@ -460,6 +463,67 @@ export default function JoinMerchant() {
 
           {error && <div className={errorBoxClass}>{error}</div>}
 
+          {/* ---------- Step 2: email (verified before the rest of the form) ---------- */}
+          {step === 1 && (
+            <>
+              <label className={labelClass}>Business Email *</label>
+              <div className="flex items-stretch gap-2">
+                <input
+                  type="email"
+                  placeholder="Email"
+                  autoComplete="email"
+                  value={form.email}
+                  disabled={otpSent}
+                  onChange={update('email')}
+                  // inputClass carries mb-4, which beats a trailing mb-0 and pushes the input above the button
+                  className={`${inputClass.replace('mb-4 ', '')} min-w-0 flex-1`}
+                  autoFocus={!otpSent}
+                />
+                {otpSent && (
+                  <button type="button" className={`${btnSecondary} whitespace-nowrap`} onClick={changeEmail}>
+                    Change
+                  </button>
+                )}
+              </div>
+              <div className="mt-1.5 mb-4 min-h-4 text-xs font-semibold text-brand-blue">{otpMessage}</div>
+
+              {emailVerified ? (
+                <div className={infoBoxSuccessClass}>
+                  <Icon name="checkCircle" className={inlineIconClass} />
+                  Email verified.
+                </div>
+              ) : (
+                otpSent && (
+                  <>
+                    <label className={labelClass}>Enter 6-Digit OTP *</label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      placeholder="6-digit code"
+                      maxLength={6}
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                      className={`${inputClass} mb-1.5 tracking-[0.3em]`}
+                      autoFocus
+                    />
+                    <div className="mb-4 text-xs text-slate-500">
+                      Didn't get it?{' '}
+                      <button
+                        type="button"
+                        className="font-semibold text-brand-blue disabled:text-slate-400"
+                        disabled={resendIn > 0 || sending}
+                        onClick={sendOtp}
+                      >
+                        {resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend OTP'}
+                      </button>
+                    </div>
+                  </>
+                )
+              )}
+            </>
+          )}
+
           {/* ---------- Step 1: category ---------- */}
           {step === 0 && (
             <>
@@ -493,8 +557,8 @@ export default function JoinMerchant() {
             </>
           )}
 
-          {/* ---------- Step 2: business ---------- */}
-          {step === 1 && (
+          {/* ---------- Step 3: business ---------- */}
+          {step === 2 && (
             <>
               <label className={labelClass}>Business / Shop Name *</label>
               <input
@@ -558,8 +622,8 @@ export default function JoinMerchant() {
             </>
           )}
 
-          {/* ---------- Step 3: owner & contact ---------- */}
-          {step === 2 && (
+          {/* ---------- Step 4: owner & contact ---------- */}
+          {step === 3 && (
             <>
               <label className={labelClass}>Owner Name *</label>
               <input
@@ -572,56 +636,15 @@ export default function JoinMerchant() {
                 autoFocus
               />
 
-              <label className={labelClass}>Business Email *</label>
-              <div className="flex items-stretch gap-2">
-                <input
-                  type="email"
-                  placeholder="Email"
-                  autoComplete="email"
-                  value={form.email}
-                  disabled={otpSent}
-                  onChange={update('email')}
-                  // inputClass carries mb-4, which beats a trailing mb-0 and pushes the input above the button
-                  className={`${inputClass.replace('mb-4 ', '')} min-w-0 flex-1`}
-                />
-                {otpSent ? (
-                  <button type="button" className={`${btnSecondary} whitespace-nowrap`} onClick={changeEmail}>
-                    Change
-                  </button>
-                ) : (
-                  <button type="button" className={`${btnPrimary} whitespace-nowrap`} disabled={sending} onClick={sendOtp}>
-                    {sending ? 'Sending…' : 'Send OTP'}
-                  </button>
-                )}
+              {/* Verified on step 1 — change it there */}
+              <label className={labelClass}>Business Email</label>
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm">
+                <span className="min-w-0 truncate font-semibold text-slate-900">{form.email}</span>
+                <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-emerald-600">
+                  <Icon name="checkCircle" className="h-4 w-4" />
+                  Verified
+                </span>
               </div>
-              <div className="mt-1.5 mb-4 min-h-4 text-xs font-semibold text-brand-blue">{otpMessage}</div>
-
-              {otpSent && (
-                <>
-                  <label className={labelClass}>Enter 6-Digit OTP *</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    placeholder="6-digit code"
-                    maxLength={6}
-                    value={otp}
-                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                    className={`${inputClass} mb-1.5 tracking-[0.3em]`}
-                  />
-                  <div className="mb-4 text-xs text-slate-500">
-                    Didn't get it?{' '}
-                    <button
-                      type="button"
-                      className="font-semibold text-brand-blue disabled:text-slate-400"
-                      disabled={resendIn > 0 || sending}
-                      onClick={sendOtp}
-                    >
-                      {resendIn > 0 ? `Resend in ${resendIn}s` : 'Resend OTP'}
-                    </button>
-                  </div>
-                </>
-              )}
 
               <label className={labelClass}>Mobile Number *</label>
               <input
@@ -665,18 +688,44 @@ export default function JoinMerchant() {
             </>
           )}
 
-          {/* ---------- Step 4: bank ---------- */}
-          {step === 3 && (
+          {/* ---------- Step 5: bank ---------- */}
+          {step === 4 && (
             <>
               <label className={labelClass}>Bank Name *</label>
-              <input
-                type="text"
-                placeholder="State Bank of India"
-                value={form.bankName}
-                onChange={update('bankName')}
-                className={inputClass}
+              <select
+                value={bankChoice}
+                onChange={(e) => {
+                  const value = e.target.value
+                  setOtherBank(value === OTHER_BANK)
+                  setForm((f) => ({ ...f, bankName: value === OTHER_BANK ? '' : value }))
+                }}
+                className={`${selectClass} cursor-pointer`}
                 autoFocus
-              />
+              >
+                <option value="" disabled>
+                  Select your bank
+                </option>
+                {INDIAN_BANK_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.banks.map((bank) => (
+                      <option key={bank} value={bank}>
+                        {bank}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value={OTHER_BANK}>Other (regional rural / co-operative bank)</option>
+              </select>
+              {bankChoice === OTHER_BANK && (
+                <input
+                  type="text"
+                  placeholder="Type your bank’s name"
+                  value={form.bankName}
+                  onChange={update('bankName')}
+                  className={inputClass}
+                  autoFocus
+                />
+              )}
 
               <label className={labelClass}>Account Holder Name *</label>
               <input
@@ -714,54 +763,14 @@ export default function JoinMerchant() {
                 </div>
               </div>
 
-              {bankError && <div className={errorBoxClass}>{bankError}</div>}
-              {bankCheck?.status === 'verified' ? (
-                <div className={infoBoxSuccessClass}>
-                  <Icon name="checkCircle" className={inlineIconClass} />
-                  Bank account verified
-                  {bankCheck.registeredName && (
-                    <>
-                      {' '}
-                      — registered to <strong>{bankCheck.registeredName}</strong>
-                    </>
-                  )}
-                  .
-                </div>
-              ) : bankCheck?.status === 'failed' ? (
-                <div className={errorBoxClass}>
-                  {bankCheck.failureReason || 'The bank account could not be verified.'} Check the details and try again.
-                </div>
-              ) : null}
-
-              {bankCheck?.status !== 'verified' && (
-                <button
-                  type="button"
-                  className={`${btnSecondary} mb-2 w-full py-3`}
-                  disabled={bankChecking || bankCheck?.status === 'pending'}
-                  onClick={verifyBank}
-                >
-                  {bankChecking
-                    ? 'Starting check…'
-                    : bankCheck?.status === 'pending'
-                      ? 'Checking with your bank…'
-                      : bankCheck?.status === 'failed'
-                        ? 'Try Again'
-                        : (
-                          <>
-                            <Icon name="bank" className="mr-2 h-4 w-4" />
-                            Verify Bank Account (test check)
-                          </>
-                        )}
-                </button>
-              )}
               <p className="mt-0 mb-0 text-xs text-slate-500">
-                We send ₹1 to this account to confirm it's active and get the account holder's name from your bank.
+                Please double-check these details — your withdrawals are paid to this account.
               </p>
             </>
           )}
 
-          {/* ---------- Step 5: wallet & submit ---------- */}
-          {step === 4 && (
+          {/* ---------- Step 6: wallet & submit ---------- */}
+          {step === 5 && (
             <>
               <label className={labelClass}>Choose Wallet Recharge *</label>
               <div role="radiogroup" className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
@@ -823,11 +832,11 @@ export default function JoinMerchant() {
                   onClick={paySignupFee}
                 >
                   {paying ? (
-                    'Processing…'
+                    'Waiting for payment…'
                   ) : (
                     <>
                       <Icon name="creditCard" className="mr-2 h-4 w-4" />
-                      Pay {rupees(rechargeTotal)} (test payment)
+                      Pay {rupees(rechargeTotal)}
                     </>
                   )}
                 </button>
@@ -836,7 +845,7 @@ export default function JoinMerchant() {
               <div className="mb-5 rounded-xl border border-slate-200 p-4 text-[13px]">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="font-semibold text-slate-700">Review your application</span>
-                  <button type="button" className="text-xs font-semibold text-brand-blue hover:underline" onClick={() => goTo(1)}>
+                  <button type="button" className="text-xs font-semibold text-brand-blue hover:underline" onClick={() => goTo(2)}>
                     Edit
                   </button>
                 </div>
@@ -874,13 +883,23 @@ export default function JoinMerchant() {
             </>
           )}
 
-          {/* Back / Continue — sticks to the bottom of the screen on phones */}
+          {/* Back / Continue — sticks to the bottom of the screen on phones. The category step has none: picking one moves on. */}
           {step > 0 && (
             <div className="sticky bottom-0 -mx-4 mt-6 flex gap-3 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:pt-2 sm:pb-0">
               <button type="button" className={`${btnSecondary} px-5 py-3`} onClick={() => goTo(step - 1)}>
                 ← Back
               </button>
-              {isLast ? (
+              {step === 1 && !emailVerified ? (
+                <button type="submit" className={`${btnPrimary} flex-1 py-3`} disabled={sending || verifying}>
+                  {!otpSent
+                    ? sending
+                      ? 'Sending…'
+                      : 'Send OTP'
+                    : verifying
+                      ? 'Verifying…'
+                      : 'Verify & Continue →'}
+                </button>
+              ) : isLast ? (
                 <button
                   type="submit"
                   className={`${btnPrimary} flex-1 py-3`}

@@ -15,6 +15,7 @@ import {
   inputClass,
   labelClass,
 } from '../components/ui'
+import { payWithRazorpay } from '../razorpay'
 import { useAuth } from '../store/auth'
 
 // Same numbers the server uses — only for the previews, the server does the real calculation.
@@ -267,7 +268,6 @@ export default function MerchantDashboard() {
     }
   }
 
-  // DUMMY payment for now — the server credits the points without charging anything
   async function copyText(text, which) {
     try {
       await navigator.clipboard.writeText(text)
@@ -398,11 +398,17 @@ export default function MerchantDashboard() {
     }
     setRecharging(true)
     try {
-      const res = await api('/merchants/me/wallet/recharge', {
+      // Razorpay: the server makes an order, the merchant pays in Razorpay's window, the server checks it and
+      // credits the points. (With PAYMENT_MODE unset the server credits a test payment straight away.)
+      let res = await api('/merchants/me/wallet/recharge', {
         method: 'POST',
         token: merchantToken,
         body: { rechargeAmount: rechargeValue },
       })
+      if (res.checkout) {
+        const paid = await payWithRazorpay(res.checkout)
+        res = await api('/merchants/me/wallet/recharge/verify', { method: 'POST', token: merchantToken, body: paid })
+      }
       setData((d) => ({
         ...d,
         merchant: { ...d.merchant, walletBalance: res.walletBalance },
@@ -749,12 +755,12 @@ export default function MerchantDashboard() {
               className={`${btnPrimary} basis-full whitespace-nowrap sm:basis-auto`}
               disabled={recharging || !rechargeValid}
             >
-              {recharging ? 'Processing…' : 'Top up Campaign Quota'}
+              {recharging ? 'Waiting for payment…' : 'Top up Campaign Quota'}
             </button>
           </div>
           <div className="mt-1.5 text-xs text-brand-navy/70">
             {rechargeValid
-              ? `You receive ${pts(rechargeValue)} of promotional credits · ${rupees(rechargeValue)} + ${rupees(rechargeGst)} GST (${GST_PERCENT}) = ${rupees(rechargeValue + rechargeGst)} (test payment)`
+              ? `You receive ${pts(rechargeValue)} of promotional credits · ${rupees(rechargeValue)} + ${rupees(rechargeGst)} GST (${GST_PERCENT}) = ${rupees(rechargeValue + rechargeGst)}`
               : `Enter at least ${rupees(MIN_RECHARGE)}.`}
           </div>
         </form>

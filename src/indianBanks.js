@@ -1,0 +1,86 @@
+// Banks offered in the Bank Name drop-down on the merchant sign-up form, grouped as the RBI groups them.
+// Regional rural banks and co-operative banks are too many to list: those merchants pick "Other" and type the name.
+export const INDIAN_BANK_GROUPS = [
+  {
+    label: 'Public sector banks',
+    banks: [
+      'Bank of Baroda',
+      'Bank of India',
+      'Bank of Maharashtra',
+      'Canara Bank',
+      'Central Bank of India',
+      'Indian Bank',
+      'Indian Overseas Bank',
+      'Punjab & Sind Bank',
+      'Punjab National Bank',
+      'State Bank of India',
+      'UCO Bank',
+      'Union Bank of India',
+    ],
+  },
+  {
+    label: 'Private sector banks',
+    banks: [
+      'Axis Bank',
+      'Bandhan Bank',
+      'City Union Bank',
+      'CSB Bank',
+      'DCB Bank',
+      'Dhanlaxmi Bank',
+      'Federal Bank',
+      'HDFC Bank',
+      'ICICI Bank',
+      'IDBI Bank',
+      'IDFC FIRST Bank',
+      'IndusInd Bank',
+      'Jammu & Kashmir Bank',
+      'Karnataka Bank',
+      'Karur Vysya Bank',
+      'Kotak Mahindra Bank',
+      'Nainital Bank',
+      'RBL Bank',
+      'South Indian Bank',
+      'Tamilnad Mercantile Bank',
+      'YES Bank',
+    ],
+  },
+  {
+    label: 'Small finance banks',
+    banks: [
+      'AU Small Finance Bank',
+      'Capital Small Finance Bank',
+      'Equitas Small Finance Bank',
+      'ESAF Small Finance Bank',
+      'Jana Small Finance Bank',
+      'North East Small Finance Bank',
+      'Shivalik Small Finance Bank',
+      'Suryoday Small Finance Bank',
+      'Ujjivan Small Finance Bank',
+      'Unity Small Finance Bank',
+      'Utkarsh Small Finance Bank',
+    ],
+  },
+  {
+    label: 'Payments banks',
+    banks: [
+      'Airtel Payments Bank',
+      'Fino Payments Bank',
+      'India Post Payments Bank',
+      'Jio Payments Bank',
+      'NSDL Payments Bank',
+    ],
+  },
+  {
+    label: 'Foreign banks',
+    banks: [
+      'Barclays Bank',
+      'Citibank',
+      'DBS Bank India',
+      'Deutsche Bank',
+      'HSBC',
+      'Standard Chartered Bank',
+    ],
+  },
+]
+
+export const INDIAN_BANKS = INDIAN_BANK_GROUPS.flatMap((g) => g.banks)

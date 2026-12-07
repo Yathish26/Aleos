@@ -25,6 +25,13 @@ const statusBadge = {
 }
 
 const merchantFilters = ['approved', 'pending', 'rejected', 'all']
+// Razorpay orders: 'created' on the server = Checkout opened but never paid
+const paymentFilters = [
+  { value: 'all', label: 'All' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'created', label: 'Not paid' },
+]
+const rupees = (n) => `₹${(n ?? 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 const PAGE_SIZE = 20
 // Must match SIGNUP_RECHARGE_MIN / _MAX / _MAX_OPTIONS in the server's Setting model
 const SIGNUP_RECHARGE_MIN = 1000
@@ -88,6 +95,14 @@ export default function AdminDashboard() {
   const [salesForm, setSalesForm] = useState({ name: '', mobile: '' })
   const [savingSales, setSavingSales] = useState(false)
   const [salesAdded, setSalesAdded] = useState('')
+  // Payments: Razorpay orders for sign-up payments and recharges, paged like the other lists
+  const [paymentOrders, setPaymentOrders] = useState([])
+  const [paymentFilter, setPaymentFilter] = useState('all')
+  const [paymentSearch, setPaymentSearch] = useState('')
+  const [paymentPage, setPaymentPage] = useState(1)
+  const [paymentPaging, setPaymentPaging] = useState(null)
+  const [paymentSummary, setPaymentSummary] = useState(null)
+  const [loadingPayments, setLoadingPayments] = useState(false)
 
   // Runs an admin API call; logs out if the login has expired
   const adminApi = useCallback(
@@ -204,6 +219,30 @@ export default function AdminDashboard() {
       clearTimeout(timer)
     }
   }, [adminToken, adminApi, tab, salesSearch, salesPage, salesVersion])
+
+  useEffect(() => {
+    if (!adminToken || tab !== 'payments') return
+    let cancelled = false
+    // Small delay so we don't search on every keystroke
+    const timer = setTimeout(() => {
+      const status = paymentFilter === 'all' ? '' : `&status=${paymentFilter}`
+      const query = paymentSearch.trim() ? `&search=${encodeURIComponent(paymentSearch.trim())}` : ''
+      setLoadingPayments(true)
+      adminApi(`/admin/payment-orders?page=${paymentPage}&limit=${PAGE_SIZE}${status}${query}`)
+        .then((d) => {
+          if (cancelled) return
+          setPaymentOrders(d.orders)
+          setPaymentPaging(d)
+          setPaymentSummary(d.summary)
+        })
+        .catch((err) => !cancelled && setError(err.message))
+        .finally(() => !cancelled && setLoadingPayments(false))
+    }, 300)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [adminToken, adminApi, tab, paymentFilter, paymentSearch, paymentPage])
 
   if (!adminToken) {
     return <Navigate to="/admin" replace />
@@ -383,6 +422,9 @@ export default function AdminDashboard() {
         </button>
         <button className={tabClass(tab === 'master')} onClick={() => setTab('master')}>
           Master Merchant
+        </button>
+        <button className={tabClass(tab === 'payments')} onClick={() => setTab('payments')}>
+          Payments
         </button>
         <button className={tabClass(tab === 'settings')} onClick={() => setTab('settings')}>
           Settings
@@ -656,6 +698,142 @@ export default function AdminDashboard() {
             </>
           )}
         </div>
+      ) : tab === 'payments' ? (
+        <>
+          <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <StatTile label="Payments Received" value={paymentSummary?.paidCount ?? '–'} tone="green" />
+            <StatTile label="Amount Collected" value={paymentSummary ? rupees(paymentSummary.paidAmount) : '–'} tone="green" />
+            <StatTile label="GST Collected" value={paymentSummary ? rupees(paymentSummary.paidGst) : '–'} />
+            <StatTile label="Not Paid" value={paymentSummary?.unpaidCount ?? '–'} tone="amber" />
+          </div>
+
+          <input
+            type="search"
+            placeholder="Search by email, business, Merchant ID, or Razorpay order / payment id"
+            value={paymentSearch}
+            onChange={(e) => {
+              setPaymentSearch(e.target.value)
+              setPaymentPage(1)
+            }}
+            className={`${inputClass} mb-3`}
+          />
+
+          <div className="mb-3 flex flex-wrap gap-2">
+            {paymentFilters.map((f) => (
+              <button
+                key={f.value}
+                onClick={() => {
+                  setPaymentFilter(f.value)
+                  setPaymentPage(1)
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                  paymentFilter === f.value
+                    ? 'bg-brand-navy text-white'
+                    : 'bg-brand-light text-brand-navy hover:bg-brand-blue/20'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          <div className={`overflow-x-auto transition-opacity ${loadingPayments ? 'opacity-50' : ''}`}>
+            <table className="w-full border-collapse text-left text-[13px]">
+              <thead>
+                <tr>
+                  <th className={thClass}>Date</th>
+                  <th className={thClass}>Paid By</th>
+                  <th className={thClass}>Type</th>
+                  <th className={`${thClass} text-right`}>Amount</th>
+                  <th className={thClass}>Status</th>
+                  <th className={thClass}>Razorpay</th>
+                </tr>
+              </thead>
+              <tbody>
+                {paymentOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-2.5 py-5 text-center text-slate-500">
+                      {loadingPayments
+                        ? 'Loading…'
+                        : paymentSearch.trim()
+                          ? `No payments match “${paymentSearch.trim()}”.`
+                          : 'No payments yet.'}
+                    </td>
+                  </tr>
+                ) : (
+                  paymentOrders.map((o) => (
+                    <tr key={o._id}>
+                      <td className={`${tdClass} text-slate-500 whitespace-nowrap`}>
+                        {formatDate(o.createdAt)}
+                        <span className="block text-xs">{formatTimeIST(o.createdAt)}</span>
+                      </td>
+                      <td className={tdClass}>
+                        {o.merchant ? (
+                          <>
+                            <span className="block font-bold text-slate-900">{o.merchant.businessName}</span>
+                            {o.merchant.merchantId && (
+                              <span className="block font-mono text-xs font-bold tracking-wider text-brand-blue">
+                                {o.merchant.merchantId}
+                              </span>
+                            )}
+                            <span className="block text-xs text-slate-500">{o.email}</span>
+                            <Link
+                              to={`/admin/merchants/${o.merchant._id}`}
+                              className="mt-1 inline-block text-xs font-semibold text-brand-blue hover:underline"
+                            >
+                              View Profile →
+                            </Link>
+                          </>
+                        ) : (
+                          <>
+                            <span className="block font-semibold text-slate-900">{o.email}</span>
+                            <span className="block text-xs text-slate-500">
+                              {o.status === 'paid' ? 'Paid — application not submitted yet' : 'Not registered'}
+                            </span>
+                          </>
+                        )}
+                      </td>
+                      <td className={`${tdClass} text-slate-600 whitespace-nowrap`}>
+                        {o.kind === 'signup' ? 'Sign-up top-up' : 'Recharge'}
+                        <span className="block text-xs text-slate-500">{(o.points ?? 0).toLocaleString('en-IN')} pts</span>
+                      </td>
+                      <td className={`${tdClass} text-right whitespace-nowrap`}>
+                        <span className="font-semibold text-slate-900">{rupees(o.amount)}</span>
+                        <span className="block text-xs text-slate-500">
+                          {rupees(o.rechargeAmount)} + {rupees(o.gst)} GST
+                        </span>
+                      </td>
+                      <td className={tdClass}>
+                        <span
+                          className={`rounded-md px-2 py-1 text-xs font-bold whitespace-nowrap ${
+                            o.status === 'paid' ? 'bg-green-100 text-green-700' : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {o.status === 'paid' ? 'Paid' : 'Not paid'}
+                        </span>
+                      </td>
+                      <td className={`${tdClass} font-mono text-[11px] text-slate-500`}>
+                        {o.razorpayPaymentId && <span className="block text-slate-700">{o.razorpayPaymentId}</span>}
+                        <span className="block">{o.razorpayOrderId}</span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+          {paymentPaging && (
+            <Pagination
+              label="Payment list pages"
+              page={paymentPaging.page}
+              totalPages={paymentPaging.totalPages}
+              total={paymentPaging.total}
+              limit={paymentPaging.limit}
+              disabled={loadingPayments}
+              onChange={setPaymentPage}
+            />
+          )}
+        </>
       ) : tab === 'sales' ? (
         <>
           <div className="mb-5 max-w-2xl rounded-xl border border-slate-200 bg-slate-50 p-4">

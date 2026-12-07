@@ -192,16 +192,6 @@ export default function AdminMerchantProfile() {
         <Row label="Account Holder">{m.accountHolderName}</Row>
         <Row label="Account Number">{m.accountNumber && <span className="font-mono">{m.accountNumber}</span>}</Row>
         <Row label="IFSC">{m.ifsc && <span className="font-mono">{m.ifsc}</span>}</Row>
-        <Row label="Verification">
-          {m.bankVerified ? (
-            <span className="font-semibold text-emerald-600">
-              <Icon name="checkCircle" className={inlineIconClass} />
-              Verified{m.bankRegisteredName ? ` — bank name: ${m.bankRegisteredName}` : ''}
-            </span>
-          ) : (
-            <span className="font-semibold text-amber-600">Not verified</span>
-          )}
-        </Row>
       </Section>
 
       <div className="mb-3 text-xs text-slate-500">
