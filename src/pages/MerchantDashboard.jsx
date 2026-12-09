@@ -16,6 +16,7 @@ import {
   labelClass,
 } from '../components/ui'
 import { formatAddress } from '../indianStates'
+import { checkPassword, PASSWORD_MIN } from '../passwordRules'
 import { payWithRazorpay } from '../razorpay'
 import { useAuth } from '../store/auth'
 
@@ -71,6 +72,15 @@ export default function MerchantDashboard() {
   const [savingDiscount, setSavingDiscount] = useState(false)
   const [discountError, setDiscountError] = useState('')
   const [discountSaved, setDiscountSaved] = useState(false)
+
+  // Login password: set the first one (merchants who joined before passwords) or change it
+  const [pwOpen, setPwOpen] = useState(false)
+  const [pwCurrent, setPwCurrent] = useState('')
+  const [pwNew, setPwNew] = useState('')
+  const [pwConfirm, setPwConfirm] = useState('')
+  const [pwSaving, setPwSaving] = useState(false)
+  const [pwError, setPwError] = useState('')
+  const [pwSaved, setPwSaved] = useState(false)
 
   const [rechargeAmount, setRechargeAmount] = useState(String(MIN_RECHARGE))
   const [recharging, setRecharging] = useState(false)
@@ -250,6 +260,46 @@ export default function MerchantDashboard() {
   function handleIssue(e) {
     e.preventDefault()
     issuePoints({ withOtp: Boolean(customerOtpSent) })
+  }
+
+  function closePasswordForm() {
+    setPwOpen(false)
+    setPwCurrent('')
+    setPwNew('')
+    setPwConfirm('')
+    setPwError('')
+  }
+
+  async function savePassword(e) {
+    e.preventDefault()
+    setPwError('')
+    setPwSaved(false)
+    const hasPassword = Boolean(data?.merchant?.hasPassword)
+    if (hasPassword && !pwCurrent) {
+      setPwError('Please enter your current password.')
+      return
+    }
+    const problem = checkPassword(pwNew, pwConfirm)
+    if (problem) {
+      setPwError(problem)
+      return
+    }
+    setPwSaving(true)
+    try {
+      const res = await api('/merchants/me/password', {
+        method: 'PATCH',
+        token: merchantToken,
+        body: { ...(hasPassword && { currentPassword: pwCurrent }), newPassword: pwNew },
+      })
+      setData((d) => ({ ...d, merchant: res.merchant }))
+      closePasswordForm()
+      setPwSaved(true)
+    } catch (err) {
+      if (err.status === 401) signOutMerchant()
+      else setPwError(err.message)
+    } finally {
+      setPwSaving(false)
+    }
   }
 
   async function saveDiscount(e) {
@@ -914,6 +964,90 @@ export default function MerchantDashboard() {
           </form>
         )}
       </div>
+
+      {/* Not for the ALEOS master account: the admin opens that one from the admin login */}
+      {!merchant.isMaster && (
+      <div className={panelClass}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <PanelTitle icon="key" className="m-0">
+              Login Password
+            </PanelTitle>
+            <p className="mt-1 mb-0 text-[13px] text-slate-500">
+              {merchant.hasPassword
+                ? `Log in with ${merchant.email} and your password. You can also always log in with an email OTP.`
+                : 'You don’t have a password yet — you log in with an email OTP. Set one to log in with your email and password.'}
+            </p>
+          </div>
+          {!pwOpen && (
+            <button
+              type="button"
+              className="shrink-0 text-xs font-semibold text-brand-blue hover:underline"
+              onClick={() => {
+                setPwOpen(true)
+                setPwSaved(false)
+              }}
+            >
+              {merchant.hasPassword ? 'Change' : 'Set password'}
+            </button>
+          )}
+        </div>
+
+        {pwSaved && (
+          <div className={`${infoBoxSuccessClass} mt-3 mb-0`}>
+            <Icon name="checkCircle" className={inlineIconClass} />
+            Password saved. Next time you can log in with your email and password.
+          </div>
+        )}
+
+        {pwOpen && (
+          <form onSubmit={savePassword} className="mt-3">
+            {pwError && <div className={errorBoxClass}>{pwError}</div>}
+            {merchant.hasPassword && (
+              <>
+                <label className={labelClass}>Current Password</label>
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={pwCurrent}
+                  onChange={(e) => setPwCurrent(e.target.value)}
+                  className={inputClass}
+                  autoFocus
+                />
+              </>
+            )}
+            <label className={labelClass}>New Password</label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              placeholder={`At least ${PASSWORD_MIN} characters, a letter and a number`}
+              maxLength={72}
+              value={pwNew}
+              onChange={(e) => setPwNew(e.target.value)}
+              className={inputClass}
+              autoFocus={!merchant.hasPassword}
+            />
+            <label className={labelClass}>Confirm New Password</label>
+            <input
+              type="password"
+              autoComplete="new-password"
+              maxLength={72}
+              value={pwConfirm}
+              onChange={(e) => setPwConfirm(e.target.value)}
+              className={inputClass}
+            />
+            <div className="flex gap-2">
+              <button type="submit" className={btnPrimary} disabled={pwSaving}>
+                {pwSaving ? 'Saving…' : 'Save Password'}
+              </button>
+              <button type="button" className={btnSecondary} onClick={closePasswordForm}>
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+      )}
 
       {referralCode && (
         <div className={panelClass}>

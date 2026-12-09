@@ -5,6 +5,7 @@ import Icon, { categoryIconNames, inlineIconClass } from '../components/Icon'
 import Layout from '../components/Layout'
 import { INDIAN_BANK_GROUPS, INDIAN_BANKS } from '../indianBanks'
 import { INDIAN_STATES, INDIAN_UNION_TERRITORIES } from '../indianStates'
+import { checkPassword, PASSWORD_MIN } from '../passwordRules'
 import { payWithRazorpay } from '../razorpay'
 import {
   btnPrimary,
@@ -131,6 +132,10 @@ export default function JoinMerchant() {
   const [step, setStep] = useState(0)
   const [form, setForm] = useState(() => ({ ...emptyForm, email: (searchParams.get('email') || '').trim().toLowerCase() }))
   const [agreed, setAgreed] = useState(false)
+  // Login password, asked on the last step. Kept out of `form` so it's never saved in the progress draft.
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [submitted, setSubmitted] = useState(null)
@@ -161,6 +166,9 @@ export default function JoinMerchant() {
   // Merchant picks one of the admin's recharge amounts to load at sign-up (lowest picked by default)
   const [rechargeOptions, setRechargeOptions] = useState([])
   const [rechargeValue, setRechargeValue] = useState(0)
+  // How far the sign-up is: each step reached counts, paying makes it 90% (only Submit left).
+  // Same formula as signupProgressPercent on the server (shown on the login page).
+  const progressPercent = payment ? 90 : Math.round((step / STEPS.length) * 100)
   const rechargeValid = rechargeOptions.includes(rechargeValue)
   const rechargeGst = toPaise(rechargeValue * GST_RATE)
   const rechargeTotal = toPaise(rechargeValue + rechargeGst)
@@ -202,6 +210,8 @@ export default function JoinMerchant() {
 
   function goTo(next) {
     setError('')
+    // The "Welcome back" note is only for the step they came back to — gone once they move on
+    setResumed('')
     setStep(next)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
@@ -466,6 +476,11 @@ export default function JoinMerchant() {
       setError('Please complete the wallet top-up payment first.')
       return
     }
+    const passwordProblem = checkPassword(password, confirmPassword)
+    if (passwordProblem) {
+      setError(passwordProblem)
+      return
+    }
     if (!agreed) {
       setError('Please agree to the Merchant Terms & Conditions.')
       return
@@ -476,7 +491,7 @@ export default function JoinMerchant() {
       if (!asksFssai) delete body.fssaiNumber // only food businesses send it
       const data = await api('/merchants/register', {
         method: 'POST',
-        body: { ...body, category, otp: otp.trim(), signupPaymentId: payment._id },
+        body: { ...body, category, password, otp: otp.trim(), signupPaymentId: payment._id },
       })
       setSubmitted(data.merchant)
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -1012,6 +1027,55 @@ export default function JoinMerchant() {
                 />
               </div>
 
+              <div className="mb-5 rounded-xl border border-slate-200 p-4">
+                <div className="mb-1 flex items-center gap-2 font-semibold text-slate-800">
+                  <Icon name="key" className="h-4 w-4" />
+                  Create your login password *
+                </div>
+                <p className="mt-0 mb-3 text-xs text-slate-500">
+                  You'll log in with {form.email.trim() || 'your email'} and this password once you're approved. At
+                  least {PASSWORD_MIN} characters, with a letter and a number.
+                </p>
+                <label className={labelClass}>Password</label>
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    placeholder="Create a password"
+                    maxLength={72}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className={`${inputClass} pr-16`}
+                  />
+                  <button
+                    type="button"
+                    className="absolute top-2.5 right-3 text-xs font-semibold text-brand-blue"
+                    onClick={() => setShowPassword((s) => !s)}
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+                <label className={labelClass}>Confirm Password</label>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  placeholder="Type it again"
+                  maxLength={72}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className={`${inputClass} mb-1`}
+                />
+                {password && (
+                  <p
+                    className={`mt-1 mb-0 text-xs ${
+                      checkPassword(password, confirmPassword) ? 'text-amber-700' : 'text-emerald-700'
+                    }`}
+                  >
+                    {checkPassword(password, confirmPassword) || 'Looks good.'}
+                  </p>
+                )}
+              </div>
+
               <div className={infoBoxClass}>
                 <Icon name="clipboard" className={inlineIconClass} />
                 You'll hear from us by email once your application is reviewed.
@@ -1041,18 +1105,6 @@ export default function JoinMerchant() {
               <button type="button" className={`${btnSecondary} px-5 py-3`} onClick={() => goTo(step - 1)}>
                 ← Back
               </button>
-              {emailVerified && step > 1 && (
-                <button
-                  type="button"
-                  className={`${btnSecondary} px-4 py-3 whitespace-nowrap`}
-                  disabled={savingDraft}
-                  onClick={() => saveDraft()}
-                  title="Save what you've filled in so far — verify this email again any time to carry on"
-                >
-                  <Icon name="clipboard" className="mr-1.5 h-4 w-4" />
-                  {savingDraft ? 'Saving…' : 'Save draft'}
-                </button>
-              )}
               {step === 1 && !emailVerified ? (
                 <button type="submit" className={`${btnPrimary} flex-1 py-3`} disabled={sending || verifying}>
                   {!otpSent
@@ -1067,7 +1119,7 @@ export default function JoinMerchant() {
                 <button
                   type="submit"
                   className={`${btnPrimary} flex-1 py-3`}
-                  disabled={!payment || !agreed || submitting}
+                  disabled={!payment || !agreed || !password || !confirmPassword || submitting}
                 >
                   {submitting ? 'Submitting…' : 'Submit Application'}
                 </button>
@@ -1078,11 +1130,24 @@ export default function JoinMerchant() {
               )}
             </div>
           )}
-          {emailVerified && step > 1 && (draftSavedAt || draftError) && (
-            <p className={`mt-2 mb-0 text-center text-xs ${draftError ? 'text-red-600' : 'text-slate-500'}`}>
-              {draftError ||
-                `Draft saved at ${formatTimeIST(draftSavedAt)}. To carry on later, come back to Join as Merchant and verify ${form.email.trim()} again.`}
-            </p>
+          {emailVerified && step > 1 && (
+            <div className="mt-3">
+              <div className="mb-1 flex items-center justify-between text-xs font-semibold text-slate-600">
+                <span>Sign-up progress</span>
+                <span>{progressPercent}% complete</span>
+              </div>
+              <div className="h-1.5 overflow-hidden rounded-full bg-slate-200">
+                <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${progressPercent}%` }} />
+              </div>
+              <p className={`mt-1.5 mb-0 text-xs ${draftError ? 'text-red-600' : 'text-slate-500'}`}>
+                {draftError ||
+                  (savingDraft
+                    ? 'Saving your progress…'
+                    : draftSavedAt
+                      ? `Progress saved at ${formatTimeIST(draftSavedAt)}. To carry on later, come back to Join as Merchant and verify ${form.email.trim()} again.`
+                      : 'Your progress is saved each time you press Continue.')}
+              </p>
+            </div>
           )}
         </form>
       </div>
