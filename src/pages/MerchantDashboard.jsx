@@ -38,19 +38,8 @@ function invoiceMessage(payment) {
 const DISCOUNT_CHANGE_FEE = 100
 const rupees = (n) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 
-// Shares of every bill's points — same as the server (it does the real split)
-const MEMBER_SHARE = 0.8
-const REFERRER_SHARE = 0.1
-
 const panelClass = 'mb-5 rounded-2xl border border-brand-blue/20 bg-brand-light/50 p-4 sm:p-5'
 
-// Who got the referrer's share of a bill
-const referrerLabel = (t) =>
-  t.referrerMember
-    ? t.referrerMember.name || t.referrerMember.email
-    : t.referrerMerchant
-      ? t.referrerMerchant.businessName
-      : t.referrerCode || ''
 const pts = (n) => `${n.toLocaleString('en-IN')} pts`
 
 export default function MerchantDashboard() {
@@ -558,8 +547,7 @@ export default function MerchantDashboard() {
         <PanelTitle icon="gift">Give Reward Points</PanelTitle>
         <p className="mb-3 text-[13px] text-slate-500">
           Enter the customer’s email and the bill amount. Your discount % of the bill is issued from your
-          promotional credits as reward points and shared: {MEMBER_SHARE * 100}% to the customer, {REFERRER_SHARE * 100}% to whoever referred them
-          and the rest to ALEOS. The customer gets an email about it. If they aren’t an ALEOS member yet, they get a
+          promotional credits as reward points. The customer gets an email about it. If they aren’t an ALEOS member yet, they get a
           code by email — enter it here and their account is created for them.
         </p>
 
@@ -567,11 +555,9 @@ export default function MerchantDashboard() {
         {issued && (
           <div className={infoBoxSuccessClass}>
             <Icon name="checkCircle" className={inlineIconClass} />
-            {pts(issued.totalPoints ?? issued.pointsEarned)} given: {pts(issued.pointsEarned)} to{' '}
-            {issued.member?.name || issued.member?.email || 'the customer'}
-            {issued.referrerPoints > 0 &&
-              `, ${pts(issued.referrerPoints)} to their referrer ${referrerLabel(issued)}`}
-            , {pts(issued.masterPoints ?? 0)} to ALEOS
+            {/* Only the customer is named — how the points are shared isn't shown here */}
+            {pts(issued.totalPoints ?? issued.pointsEarned)} given on{' '}
+            {issued.member?.name || issued.member?.email || 'the customer'}’s bill
             {issued.newMember && ' (new member account created — counted as your referral)'}. They’ve been emailed.
             Promotional credits remaining: {pts(issued.walletBalanceAfter ?? walletBalance)}.
           </div>
@@ -621,14 +607,6 @@ export default function MerchantDashboard() {
             <span className="text-slate-600">Applied Discount</span>
             <span className="font-bold text-slate-900">{mainDiscount}%</span>
           </div>
-          {previewPoints > 0 && (
-            <div className="-mt-2 mb-4 rounded-lg bg-white px-3.5 py-2.5 text-xs text-slate-600 ring-1 ring-slate-200">
-              <div className="mb-1 font-semibold text-slate-700">How the {pts(previewPoints)} are shared</div>
-              Customer {pts(Math.floor(previewPoints * MEMBER_SHARE))} ({MEMBER_SHARE * 100}%) · their referrer{' '}
-              {pts(Math.floor(previewPoints * REFERRER_SHARE))} ({REFERRER_SHARE * 100}%) · ALEOS the rest
-              <span className="block text-slate-400">No referrer? ALEOS gets the referrer’s share too.</span>
-            </div>
-          )}
 
           {customerOtpSent && (
             <>

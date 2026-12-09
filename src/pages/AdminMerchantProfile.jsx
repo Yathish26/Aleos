@@ -5,7 +5,7 @@ import Icon, { inlineIconClass } from '../components/Icon'
 import Layout from '../components/Layout'
 import MerchantHistory from '../components/MerchantHistory'
 import PanelTitle from '../components/PanelTitle'
-import { btnBase, btnSuccess, errorBoxClass } from '../components/ui'
+import { btnBase, btnSuccess, errorBoxClass, tdClass, thClass } from '../components/ui'
 import { useAuth } from '../store/auth'
 
 const statusBadge = {
@@ -106,6 +106,11 @@ export default function AdminMerchantProfile() {
   }
 
   const { merchant: m, summary, redemptions, withdrawals, payments, passbook } = data
+  const discountChanges = data.discountChanges ?? []
+  // The % they started with: what the first change moved away from, or today's % if it was never changed
+  const startingPercent = discountChanges.length
+    ? discountChanges[discountChanges.length - 1].fromPercent
+    : (m.discountPercent ?? 10)
 
   return (
     <Layout>
@@ -177,6 +182,58 @@ export default function AdminMerchantProfile() {
         <Row label="Discount to Members">{`${m.discountPercent ?? 10}%`}</Row>
         <Row label="Members Referred">{String(summary.referrals)}</Row>
         <Row label="Applied">{`${formatDate(m.createdAt)}, ${formatTimeIST(m.createdAt)}`}</Row>
+      </Section>
+
+      <Section icon="tag" title="Discount % History">
+        <p className="mt-0 mb-3 text-xs text-slate-500">
+          Every change the merchant made to their discount %, newest first.{' '}
+          {discountChanges.length
+            ? `Changed ${discountChanges.length} time${discountChanges.length === 1 ? '' : 's'}.`
+            : 'Not changed since sign-up.'}
+        </p>
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-left text-[13px]">
+            <thead>
+              <tr>
+                <th className={thClass}>Date &amp; Time</th>
+                <th className={thClass}>Change</th>
+                <th className={`${thClass} text-right`}>Fee</th>
+                <th className={`${thClass} text-right`}>Wallet After</th>
+              </tr>
+            </thead>
+            <tbody>
+              {discountChanges.map((c) => (
+                <tr key={c._id}>
+                  <td className={`${tdClass} whitespace-nowrap text-slate-700`}>
+                    {formatDate(c.createdAt)}
+                    <span className="block text-xs text-slate-500">{formatTimeIST(c.createdAt)}</span>
+                  </td>
+                  <td className={`${tdClass} whitespace-nowrap`}>
+                    <span className="text-slate-500">{c.fromPercent}%</span>
+                    <span className="mx-1.5 text-slate-400">→</span>
+                    <span className="font-bold text-brand-navy">{c.toPercent}%</span>
+                  </td>
+                  <td className={`${tdClass} text-right whitespace-nowrap text-red-600`}>−{pts(c.points)}</td>
+                  <td className={`${tdClass} text-right whitespace-nowrap text-slate-700`}>
+                    {c.walletBalanceAfter != null ? pts(c.walletBalanceAfter) : '—'}
+                  </td>
+                </tr>
+              ))}
+              <tr>
+                <td className={`${tdClass} whitespace-nowrap text-slate-700`}>
+                  {formatDate(m.createdAt)}
+                  <span className="block text-xs text-slate-500">{formatTimeIST(m.createdAt)}</span>
+                </td>
+                <td className={tdClass}>
+                  <span className="font-bold text-brand-navy">{startingPercent}%</span>
+                  <span className="ml-1.5 text-xs text-slate-500">set at sign-up</span>
+                </td>
+                <td className={`${tdClass} text-right text-slate-500`}>Free</td>
+                <td className={`${tdClass} text-right text-slate-400`}>—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </Section>
 
       <Section icon="user" title="Owner & Contact">
