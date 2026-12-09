@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { formatDate, formatTimeIST } from '../api'
+import { formatDate, formatDateDMY, formatTimeIST } from '../api'
 import Icon from './Icon'
 import Pagination from './Pagination'
 import { tdClass, thClass } from './ui'
@@ -11,6 +11,38 @@ import { tdClass, thClass } from './ui'
 // Wrap it in useCallback so the ledger only reloads when it actually changes.
 
 const PAGE_SIZE = 20
+// Points due to lapse within this many days are shown in amber
+const SOON_DAYS = 7
+
+// The expiry line under a credit: when its points lapse, how many are left, or that they're used up / expired.
+// Only for entries the server sent expiry details for (expiry switched on).
+function ExpiryNote({ entry }) {
+  if (!entry.expiresAt) return null
+  const date = formatDateDMY(entry.expiresAt)
+  let text
+  let tone
+  if (entry.status === 'active') {
+    const soon = new Date(entry.expiresAt) - Date.now() < SOON_DAYS * 24 * 60 * 60 * 1000
+    const partly = entry.pointsLeft < entry.credit
+    text = `Expires on ${date}${partly ? ` · ${entry.pointsLeft.toLocaleString('en-IN')} pts left` : ''}`
+    tone = soon ? 'bg-amber-50 text-amber-700' : 'bg-brand-light text-brand-navy/80'
+  } else if (entry.status === 'expired') {
+    text = `Expired on ${date} · ${entry.expiredPoints.toLocaleString('en-IN')} pts lapsed`
+    tone = 'bg-red-50 text-red-600'
+  } else {
+    text = 'Fully used'
+    tone = 'bg-emerald-50 text-emerald-700'
+  }
+  return (
+    <span className={`mt-1 inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${tone}`}>
+      <Icon name={entry.status === 'used' ? 'check' : 'clock'} className="h-3 w-3" />
+      {text}
+    </span>
+  )
+}
+
+const rowIcon = (e) =>
+  e.type === 'Points expired' ? 'clock' : e.type === 'Referral bonus' ? 'users' : e.debit ? 'bag' : 'gift'
 
 export default function PointsLedger({
   loadPage,
@@ -85,13 +117,14 @@ export default function PointsLedger({
                           e.credit ? 'bg-emerald-50 text-emerald-600' : 'bg-red-50 text-red-600'
                         }`}
                       >
-                        <Icon name={e.type === 'Referral bonus' ? 'users' : e.debit ? 'bag' : 'gift'} className="h-4 w-4" />
+                        <Icon name={rowIcon(e)} className="h-4 w-4" />
                       </span>
                       <div className="min-w-0">
                         <span className="block font-semibold text-brand-navy">{e.shopName}</span>
-                        <span className="text-xs text-slate-500">
+                        <span className="block text-xs text-slate-500">
                           {e.type} · {e.details}
                         </span>
+                        <ExpiryNote entry={e} />
                       </div>
                     </div>
                   </td>

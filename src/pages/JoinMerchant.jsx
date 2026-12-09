@@ -39,6 +39,8 @@ const emptyForm = {
   state: '',
   pincode: '',
   googleBusinessLink: '',
+  // Reward % members earn on their bill; starts at the usual 10, the merchant can change it
+  discountPercent: '10',
   tradeLicense: '',
   fssaiNumber: '',
   aadhaarNumber: '',
@@ -199,6 +201,7 @@ export default function JoinMerchant() {
       let value = e.target.value
       if (digitsOnly.includes(field)) value = value.replace(/\D/g, '')
       if (upperCase.includes(field)) value = value.toUpperCase()
+      if (field === 'discountPercent') value = value.replace(/[^\d.]/g, '')
       setForm((f) => ({ ...f, [field]: value }))
       // A payment belongs to the email it was made with
       if (field === 'email') {
@@ -229,6 +232,10 @@ export default function JoinMerchant() {
       if (!form.businessName.trim()) return 'Please enter your business / shop name.'
       if (!form.state) return 'Please choose your state.'
       if (!/^[1-9]\d{5}$/.test(form.pincode)) return 'Please enter a valid 6-digit pincode.'
+      const discount = Number(form.discountPercent)
+      if (!/^\d{1,3}(\.\d{1,2})?$/.test(form.discountPercent.trim()) || !(discount > 0) || discount > 100) {
+        return 'Reward discount must be more than 0% and at most 100% (up to 2 decimals), e.g. 10.'
+      }
       if (form.googleBusinessLink.trim() && !/^https?:\/\/\S+$/.test(form.googleBusinessLink.trim())) {
         return 'Google Business link must start with http:// or https:// — or leave it empty.'
       }
@@ -743,6 +750,29 @@ export default function JoinMerchant() {
                 </div>
               </div>
 
+              <label className={labelClass}>Reward Discount % *</label>
+              <div className="relative">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="10"
+                  maxLength={6}
+                  value={form.discountPercent}
+                  onChange={update('discountPercent')}
+                  className={`${inputClass} pr-9`}
+                />
+                <span className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-sm font-semibold text-slate-500">
+                  %
+                </span>
+              </div>
+              <p className="-mt-2 mb-4 text-[12px] text-slate-500">
+                Customers earn this % of their bill as reward points
+                {Number(form.discountPercent) > 0 && Number(form.discountPercent) <= 100
+                  ? ` — e.g. a ₹500 bill earns ${Math.floor((500 * Number(form.discountPercent)) / 100)} points`
+                  : ''}
+                . You can change it later from your dashboard.
+              </p>
+
               <label className={labelClass}>Google Business Link (optional)</label>
               <input
                 type="url"
@@ -1018,6 +1048,7 @@ export default function JoinMerchant() {
                 <ReviewRow label="City" value={form.city} />
                 <ReviewRow label="State" value={form.state} />
                 <ReviewRow label="Pincode" value={form.pincode} />
+                <ReviewRow label="Reward discount" value={form.discountPercent && `${form.discountPercent}%`} />
                 <ReviewRow label="Owner" value={form.ownerName} />
                 <ReviewRow label="Email" value={form.email} />
                 <ReviewRow label="Mobile" value={form.mobile && `+91 ${form.mobile}`} />

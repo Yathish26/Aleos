@@ -38,6 +38,11 @@ export function formatDate(value) {
 }
 
 // Time in Indian Standard Time whatever the viewer's own time zone is, e.g. "3:45 pm IST"
+// DD/MM/YYYY in IST, e.g. 07/02/2027 — the format the Terms use for points validity
+export function formatDateDMY(value) {
+  return new Date(value).toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', day: '2-digit', month: '2-digit', year: 'numeric' })
+}
+
 export function formatTimeIST(value) {
   const time = new Date(value).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' })
   return `${time} IST`

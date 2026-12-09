@@ -82,6 +82,12 @@ export default function MerchantDashboard() {
   const [pwError, setPwError] = useState('')
   const [pwSaved, setPwSaved] = useState(false)
 
+  // Social links (optional): null = not editing
+  const [socialDraft, setSocialDraft] = useState(null) // { facebookUrl, instagramUrl }
+  const [socialSaving, setSocialSaving] = useState(false)
+  const [socialError, setSocialError] = useState('')
+  const [socialSaved, setSocialSaved] = useState(false)
+
   const [rechargeAmount, setRechargeAmount] = useState(String(MIN_RECHARGE))
   const [recharging, setRecharging] = useState(false)
   const [rechargeError, setRechargeError] = useState('')
@@ -299,6 +305,27 @@ export default function MerchantDashboard() {
       else setPwError(err.message)
     } finally {
       setPwSaving(false)
+    }
+  }
+
+  async function saveSocials(e) {
+    e.preventDefault()
+    setSocialError('')
+    setSocialSaving(true)
+    try {
+      const res = await api('/merchants/me/socials', {
+        method: 'PATCH',
+        token: merchantToken,
+        body: { facebookUrl: socialDraft.facebookUrl.trim(), instagramUrl: socialDraft.instagramUrl.trim() },
+      })
+      setData((d) => ({ ...d, merchant: res.merchant }))
+      setSocialDraft(null)
+      setSocialSaved(true)
+    } catch (err) {
+      if (err.status === 401) signOutMerchant()
+      else setSocialError(err.message)
+    } finally {
+      setSocialSaving(false)
     }
   }
 
@@ -958,6 +985,101 @@ export default function MerchantDashboard() {
                   setDiscountError('')
                 }}
               >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      <div className={panelClass}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <PanelTitle icon="link" className="m-0">
+              Social Links
+            </PanelTitle>
+            <p className="mt-1 mb-0 text-[13px] text-slate-500">
+              Your shop’s Facebook and Instagram pages. Both are optional.
+            </p>
+          </div>
+          {!socialDraft && (
+            <button
+              type="button"
+              className="shrink-0 text-xs font-semibold text-brand-blue hover:underline"
+              onClick={() => {
+                setSocialDraft({ facebookUrl: merchant.facebookUrl || '', instagramUrl: merchant.instagramUrl || '' })
+                setSocialError('')
+                setSocialSaved(false)
+              }}
+            >
+              {merchant.facebookUrl || merchant.instagramUrl ? 'Edit' : 'Add links'}
+            </button>
+          )}
+        </div>
+
+        {socialSaved && (
+          <div className={`${infoBoxSuccessClass} mt-3 mb-0`}>
+            <Icon name="checkCircle" className={inlineIconClass} />
+            Social links saved.
+          </div>
+        )}
+
+        {!socialDraft && (merchant.facebookUrl || merchant.instagramUrl) && (
+          <div className="mt-3 space-y-2">
+            {[
+              ['facebook', 'Facebook', merchant.facebookUrl],
+              ['instagram', 'Instagram', merchant.instagramUrl],
+            ]
+              .filter(([, , url]) => url)
+              .map(([icon, label, url]) => (
+                <a
+                  key={icon}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex min-w-0 items-center gap-2 text-sm text-brand-blue hover:underline"
+                >
+                  <Icon name={icon} className="h-4 w-4 shrink-0" />
+                  <span className="sr-only">{label}: </span>
+                  <span className="truncate">{url.replace(/^https:\/\/(www\.)?/, '')}</span>
+                </a>
+              ))}
+          </div>
+        )}
+
+        {socialDraft && (
+          <form onSubmit={saveSocials} className="mt-3">
+            {socialError && <div className={errorBoxClass}>{socialError}</div>}
+            <label className={labelClass}>
+              Facebook <span className="font-normal text-slate-400">(optional)</span>
+            </label>
+            <input
+              type="text"
+              inputMode="url"
+              placeholder="facebook.com/yourshop"
+              maxLength={300}
+              value={socialDraft.facebookUrl}
+              onChange={(e) => setSocialDraft((d) => ({ ...d, facebookUrl: e.target.value }))}
+              className={inputClass}
+              autoFocus
+            />
+            <label className={labelClass}>
+              Instagram <span className="font-normal text-slate-400">(optional)</span>
+            </label>
+            <input
+              type="text"
+              inputMode="url"
+              placeholder="instagram.com/yourshop or @yourshop"
+              maxLength={300}
+              value={socialDraft.instagramUrl}
+              onChange={(e) => setSocialDraft((d) => ({ ...d, instagramUrl: e.target.value }))}
+              className={inputClass}
+            />
+            <div className="flex gap-2">
+              <button type="submit" className={btnPrimary} disabled={socialSaving}>
+                {socialSaving ? 'Saving…' : 'Save Links'}
+              </button>
+              <button type="button" className={btnSecondary} onClick={() => setSocialDraft(null)}>
                 Cancel
               </button>
             </div>

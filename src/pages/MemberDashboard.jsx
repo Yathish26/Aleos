@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import { api } from '../api'
+import { api, formatDateDMY } from '../api'
 import Icon, { inlineIconClass } from '../components/Icon'
 import Layout from '../components/Layout'
 import PanelTitle from '../components/PanelTitle'
@@ -39,7 +39,7 @@ export default function MemberDashboard() {
   useEffect(() => {
     if (!memberToken) return
     Promise.all([api('/members/me', { token: memberToken }), api('/members/me/referrals', { token: memberToken })])
-      .then(([me, refs]) => setData({ member: me.member, referrals: refs.referrals }))
+      .then(([me, refs]) => setData({ member: me.member, pointsExpiry: me.pointsExpiry, referrals: refs.referrals }))
       .catch((err) => {
         if (err.status === 401 || err.status === 404) signOutMember() // login expired or account removed
         else setError(err.message)
@@ -56,7 +56,9 @@ export default function MemberDashboard() {
     )
   }
 
-  const { member, referrals } = data
+  const { member, pointsExpiry, referrals } = data
+  // Soonest date some of the member's points lapse (only while points expiry is switched on)
+  const nextExpiry = pointsExpiry?.enabled ? pointsExpiry.next : null
   const referralLink = `${window.location.origin}/join/member?ref=${member.referralCode}`
   const shareMessage = `Join ALEOS Rewards network as a member and earn points on your purchases! Use my referral code ${member.referralCode} or sign up here: ${referralLink}`
   const merchantLink = `${window.location.origin}/join/merchant`
@@ -166,6 +168,15 @@ Start today in 2 minutes: ${merchantLink}`
           <div className="relative font-display text-3xl font-extrabold text-brand-cyan">
             {member.totalPoints.toLocaleString('en-IN')} pts
           </div>
+          {nextExpiry && (
+            <div className="relative mt-1.5 text-[11px] leading-snug text-blue-100/90">
+              Promotional Credit Valid Until{' '}
+              <span className="font-bold whitespace-nowrap text-white">{formatDateDMY(nextExpiry.date)}</span>
+              <span className="block text-blue-100/70">
+                {nextExpiry.points.toLocaleString('en-IN')} pts expire on this date
+              </span>
+            </div>
+          )}
         </div>
         <div className="rounded-2xl border border-brand-blue/20 bg-brand-light p-4 text-center">
           <div className="text-xs font-bold tracking-wide text-brand-navy/70 uppercase">Members Referred</div>
@@ -259,6 +270,13 @@ Start today in 2 minutes: ${merchantLink}`
         />
       </div>
 
+      {pointsExpiry?.enabled && (
+        <p className="mb-2 flex items-center gap-1.5 text-xs text-slate-500">
+          <Icon name="clock" className="h-3.5 w-3.5 shrink-0" />
+          Points are valid for {pointsExpiry.validDays} days from the date they’re credited. Your soonest-expiring points
+          are used first.
+        </p>
+      )}
       <PointsLedger
         loadPage={loadLedgerPage}
         balance={member.totalPoints}
