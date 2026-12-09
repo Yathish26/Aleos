@@ -21,6 +21,7 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   if (!res.ok) {
     const error = new Error(data.message || `Request failed (${res.status})`)
     error.status = res.status // 401 = login expired
+    if (data.code) error.code = data.code // e.g. 'SIGNUP_INCOMPLETE'
     throw error
   }
   return data

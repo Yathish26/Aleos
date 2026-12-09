@@ -165,6 +165,8 @@ export default function AdminMerchantProfile() {
         <Row label="FSSAI Licence">{m.fssaiNumber && <span className="font-mono">{m.fssaiNumber}</span>}</Row>
         <Row label="Address">{m.address}</Row>
         <Row label="City">{m.city}</Row>
+        <Row label="State">{m.state}</Row>
+        <Row label="Pincode">{m.pincode}</Row>
         <Row label="Google Business">
           {m.googleBusinessLink && (
             <a href={m.googleBusinessLink} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand-blue hover:underline">

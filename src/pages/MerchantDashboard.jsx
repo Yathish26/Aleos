@@ -15,6 +15,7 @@ import {
   inputClass,
   labelClass,
 } from '../components/ui'
+import { formatAddress } from '../indianStates'
 import { payWithRazorpay } from '../razorpay'
 import { useAuth } from '../store/auth'
 
@@ -24,6 +25,14 @@ import { useAuth } from '../store/auth'
 const MIN_RECHARGE = 1000
 const GST_RATE = 0.18
 const GST_PERCENT = `${GST_RATE * 100}%`
+// What happened to the invoice email for a payment, as the server reported it
+function invoiceMessage(payment) {
+  const status = payment.invoice?.status
+  if (status === 'emailed') return `Invoice emailed to ${payment.email}.`
+  if (status === 'failed') return 'We could not email your invoice. Please contact ALEOS support for a copy.'
+  return `Your invoice is being emailed to ${payment.email}.`
+}
+
 // Points taken from the wallet each time the merchant changes their discount %
 const DISCOUNT_CHANGE_FEE = 100
 const rupees = (n) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
@@ -431,7 +440,7 @@ export default function MerchantDashboard() {
         merchant: { ...d.merchant, walletBalance: res.walletBalance },
         payments: [res.payment, ...d.payments],
       }))
-      setRecharged(res.payment)
+      setRecharged({ ...res.payment, invoice: res.invoice })
       reloadPassbook()
       setRechargeAmount(String(MIN_RECHARGE))
     } catch (err) {
@@ -457,10 +466,8 @@ export default function MerchantDashboard() {
           <div className="mt-0.5 text-[13px] text-slate-500">
             {merchant.category} · {merchant.ownerName} · {merchant.email} · +91 {merchant.mobile}
           </div>
-          {(merchant.address || merchant.city) && (
-            <div className="mt-0.5 text-[13px] text-slate-500">
-              {[merchant.address, merchant.city].filter(Boolean).join(', ')}
-            </div>
+          {formatAddress(merchant) && (
+            <div className="mt-0.5 text-[13px] text-slate-500">{formatAddress(merchant)}</div>
           )}
         </div>
         <button className={`${btnSecondary} px-3 py-1.5 text-xs`} onClick={handleLogout}>
@@ -753,7 +760,7 @@ export default function MerchantDashboard() {
             <div className={infoBoxSuccessClass}>
               <Icon name="checkCircle" className={inlineIconClass} />
               {pts(recharged.points)} of promotional credits purchased for {rupees(recharged.amount)}. Ref:{' '}
-              {recharged.reference}
+              {recharged.reference}. {invoiceMessage(recharged)}
             </div>
           )}
           <label className={labelClass}>Purchase Promotional Credits (₹, minimum {rupees(MIN_RECHARGE)})</label>

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { api } from '../api'
+import { Link, useSearchParams } from 'react-router-dom'
+import { api, formatTimeIST } from '../api'
 import Icon, { categoryIconNames, inlineIconClass } from '../components/Icon'
 import Layout from '../components/Layout'
 import { INDIAN_BANK_GROUPS, INDIAN_BANKS } from '../indianBanks'
+import { INDIAN_STATES, INDIAN_UNION_TERRITORIES } from '../indianStates'
 import { payWithRazorpay } from '../razorpay'
 import {
   btnPrimary,
@@ -34,6 +35,8 @@ const emptyForm = {
   mobile: '',
   address: '',
   city: '',
+  state: '',
+  pincode: '',
   googleBusinessLink: '',
   tradeLicense: '',
   fssaiNumber: '',
@@ -46,7 +49,7 @@ const emptyForm = {
 }
 
 // Fields that only take digits, or are always upper case
-const digitsOnly = ['mobile', 'accountNumber', 'fssaiNumber', 'aadhaarNumber']
+const digitsOnly = ['mobile', 'accountNumber', 'fssaiNumber', 'aadhaarNumber', 'pincode']
 const upperCase = ['ifsc', 'panNumber']
 // "Other" in the Bank Name drop-down: the merchant types the name instead
 const OTHER_BANK = '__other__'
@@ -117,6 +120,8 @@ function ReviewRow({ label, value }) {
 }
 
 export default function JoinMerchant() {
+  // /join/merchant?email=... (e.g. from the login page's "Continue sign-up") fills in the email
+  const [searchParams] = useSearchParams()
   const [categories, setCategories] = useState([])
   // Categories that are asked for an (optional) FSSAI licence number — sent by the server
   const [fssaiCategories, setFssaiCategories] = useState([])
@@ -124,7 +129,7 @@ export default function JoinMerchant() {
   const [category, setCategory] = useState('')
   // 0 = category, 1 = email, 2 = business, 3 = owner & contact, 4 = bank, 5 = wallet & submit
   const [step, setStep] = useState(0)
-  const [form, setForm] = useState(emptyForm)
+  const [form, setForm] = useState(() => ({ ...emptyForm, email: (searchParams.get('email') || '').trim().toLowerCase() }))
   const [agreed, setAgreed] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -138,6 +143,13 @@ export default function JoinMerchant() {
   // The code was checked by the server on step 2; the later steps still send it with their requests
   const [emailVerified, setEmailVerified] = useState(false)
   const [verifying, setVerifying] = useState(false)
+
+  // Saved progress (draft) on the server, once the email is verified
+  const [savingDraft, setSavingDraft] = useState(false)
+  const [draftSavedAt, setDraftSavedAt] = useState(null)
+  const [draftError, setDraftError] = useState('')
+  // "Welcome back" note after a saved sign-up was restored
+  const [resumed, setResumed] = useState('')
 
   // Picked "Other" in the Bank Name drop-down (a typed name that isn't in the list also counts)
   const [otherBank, setOtherBank] = useState(false)
@@ -205,6 +217,8 @@ export default function JoinMerchant() {
     if (n === 1 && !emailVerified) return 'Please verify your email to continue.'
     if (n === 2) {
       if (!form.businessName.trim()) return 'Please enter your business / shop name.'
+      if (!form.state) return 'Please choose your state.'
+      if (!/^[1-9]\d{5}$/.test(form.pincode)) return 'Please enter a valid 6-digit pincode.'
       if (form.googleBusinessLink.trim() && !/^https?:\/\/\S+$/.test(form.googleBusinessLink.trim())) {
         return 'Google Business link must start with http:// or https:// — or leave it empty.'
       }
@@ -246,6 +260,73 @@ export default function JoinMerchant() {
       return
     }
     goTo(step + 1)
+    saveDraft({ quiet: true, step: step + 1 }) // keep the progress on every step
+  }
+
+  // Saves everything typed so far, and the step, on the server. Needs the verified email. quiet = in the
+  // background (after Continue / payment): a failure is shown only as a small note, never blocks the merchant.
+  // verified: true when called right after verifying (the emailVerified state hasn't updated yet)
+  async function saveDraft({ quiet = false, step: atStep = step, recharge = rechargeValue, verified = emailVerified } = {}) {
+    if (!verified) {
+      if (!quiet) setDraftError('Verify your email first — then your progress can be saved.')
+      return
+    }
+    setSavingDraft(true)
+    setDraftError('')
+    try {
+      await api('/merchants/signup-draft', {
+        method: 'PUT',
+        body: {
+          email: form.email.trim(),
+          otp: otp.trim(),
+          category,
+          step: atStep,
+          rechargeAmount: recharge || undefined,
+          form: Object.fromEntries(Object.entries(form).filter(([k]) => k !== 'email')),
+        },
+      })
+      setDraftSavedAt(new Date())
+    } catch (err) {
+      if (isOtpError(err)) {
+        if (!quiet) requireEmailAgain()
+      } else setDraftError(quiet ? 'Your progress could not be saved just now.' : err.message)
+    } finally {
+      setSavingDraft(false)
+    }
+  }
+
+  // After the email is verified: put back what was saved last time (form, step, payment), so the merchant
+  // carries on where they left off. With nothing saved, starts a draft so the account shows as "not completed".
+  function restoreSaved(data) {
+    const { draft, payment: paid } = data
+    if (paid) {
+      setPayment(paid)
+      setRechargeValue(paid.rechargeAmount)
+    } else if (draft?.rechargeAmount && rechargeOptions.includes(draft.rechargeAmount)) {
+      setRechargeValue(draft.rechargeAmount)
+    }
+    if (draft?.form) {
+      setForm((f) => {
+        const next = { ...f }
+        for (const key of Object.keys(emptyForm)) {
+          if (key !== 'email' && typeof draft.form[key] === 'string') next[key] = draft.form[key]
+        }
+        return next
+      })
+    }
+    if (draft || paid) {
+      const lastStep = paid ? STEPS.length - 1 : Math.min(Math.max(draft?.step || 2, 2), STEPS.length - 1)
+      goTo(lastStep)
+      setResumed(
+        paid
+          ? 'Welcome back! Your details and payment are saved — check them and press Submit Application.'
+          : 'Welcome back! We filled in what you saved last time — carry on from here.',
+      )
+      setDraftSavedAt(null)
+      return
+    }
+    goTo(2)
+    saveDraft({ quiet: true, step: 2, verified: true })
   }
 
   // The server said the email code is no longer good (expired, or too many tries): back to the email step to get
@@ -294,13 +375,13 @@ export default function JoinMerchant() {
     }
     setVerifying(true)
     try {
-      await api('/auth/otp/verify', {
+      const data = await api('/auth/otp/verify', {
         method: 'POST',
         body: { email: form.email.trim(), otp: otp.trim(), purpose: 'merchant-join' },
       })
       setEmailVerified(true)
       setOtpMessage('')
-      goTo(2)
+      restoreSaved(data)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -314,6 +395,10 @@ export default function JoinMerchant() {
     setOtpMessage('')
     setResendIn(0)
     setEmailVerified(false)
+    // Saved progress belongs to the email too
+    setDraftSavedAt(null)
+    setDraftError('')
+    setResumed('')
     // A payment belongs to the email it was made with
     setPayment(null)
     setPaymentError('')
@@ -336,15 +421,27 @@ export default function JoinMerchant() {
       const email = form.email.trim()
       let data = await api('/merchants/signup-payment', {
         method: 'POST',
-        body: { email, otp: otp.trim(), rechargeAmount: rechargeValue, mobile: form.mobile },
+        body: {
+          email,
+          otp: otp.trim(),
+          rechargeAmount: rechargeValue,
+          mobile: form.mobile,
+          // For the invoice's Bill To
+          businessName: form.businessName,
+          address: form.address,
+          city: form.city,
+          state: form.state,
+          pincode: form.pincode,
+        },
       })
       if (data.checkout) {
         const paid = await payWithRazorpay(data.checkout)
         data = await api('/merchants/signup-payment/verify', { method: 'POST', body: { email, ...paid } })
       }
-      setPayment(data.payment)
+      setPayment({ ...data.payment, invoice: data.invoice })
       // If this email had already paid earlier, the server returns that payment — show what was actually paid
       setRechargeValue(data.payment.rechargeAmount)
+      saveDraft({ quiet: true, recharge: data.payment.rechargeAmount })
     } catch (err) {
       if (isOtpError(err)) requireEmailAgain()
       else setPaymentError(err.message)
@@ -458,6 +555,13 @@ export default function JoinMerchant() {
               <button type="button" className="shrink-0 text-sm font-semibold text-brand-blue hover:underline" onClick={() => goTo(0)}>
                 Change
               </button>
+            </div>
+          )}
+
+          {resumed && step > 1 && (
+            <div className={infoBoxSuccessClass}>
+              <Icon name="checkCircle" className={inlineIconClass} />
+              {resumed}
             </div>
           )}
 
@@ -582,6 +686,47 @@ export default function JoinMerchant() {
 
               <label className={labelClass}>City</label>
               <input type="text" placeholder="Bengaluru" value={form.city} onChange={update('city')} className={inputClass} />
+
+              <div className="grid grid-cols-1 gap-x-3 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>State *</label>
+                  <select
+                    value={form.state}
+                    onChange={update('state')}
+                    autoComplete="address-level1"
+                    className={selectClass}
+                  >
+                    <option value="">Select state</option>
+                    <optgroup label="States">
+                      {INDIAN_STATES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Union Territories">
+                      {INDIAN_UNION_TERRITORIES.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </select>
+                </div>
+                <div>
+                  <label className={labelClass}>Pincode *</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="postal-code"
+                    placeholder="560001"
+                    maxLength={6}
+                    value={form.pincode}
+                    onChange={update('pincode')}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
 
               <label className={labelClass}>Google Business Link (optional)</label>
               <input
@@ -822,7 +967,12 @@ export default function JoinMerchant() {
                 <div className={infoBoxSuccessClass}>
                   <Icon name="checkCircle" className={inlineIconClass} />
                   {rupees(payment.amount)} paid · {payment.points.toLocaleString('en-IN')} points will be added to your
-                  wallet. Ref: {payment.reference}
+                  wallet. Ref: {payment.reference}.{' '}
+                  {payment.invoice?.status === 'emailed'
+                    ? `Invoice emailed to ${payment.email}.`
+                    : payment.invoice?.status === 'failed'
+                      ? 'We could not email your invoice. Please contact ALEOS support for a copy.'
+                      : `Your invoice is being emailed to ${payment.email}.`}
                 </div>
               ) : (
                 <button
@@ -851,6 +1001,8 @@ export default function JoinMerchant() {
                 </div>
                 <ReviewRow label="Business" value={form.businessName} />
                 <ReviewRow label="City" value={form.city} />
+                <ReviewRow label="State" value={form.state} />
+                <ReviewRow label="Pincode" value={form.pincode} />
                 <ReviewRow label="Owner" value={form.ownerName} />
                 <ReviewRow label="Email" value={form.email} />
                 <ReviewRow label="Mobile" value={form.mobile && `+91 ${form.mobile}`} />
@@ -889,6 +1041,18 @@ export default function JoinMerchant() {
               <button type="button" className={`${btnSecondary} px-5 py-3`} onClick={() => goTo(step - 1)}>
                 ← Back
               </button>
+              {emailVerified && step > 1 && (
+                <button
+                  type="button"
+                  className={`${btnSecondary} px-4 py-3 whitespace-nowrap`}
+                  disabled={savingDraft}
+                  onClick={() => saveDraft()}
+                  title="Save what you've filled in so far — verify this email again any time to carry on"
+                >
+                  <Icon name="clipboard" className="mr-1.5 h-4 w-4" />
+                  {savingDraft ? 'Saving…' : 'Save draft'}
+                </button>
+              )}
               {step === 1 && !emailVerified ? (
                 <button type="submit" className={`${btnPrimary} flex-1 py-3`} disabled={sending || verifying}>
                   {!otpSent
@@ -913,6 +1077,12 @@ export default function JoinMerchant() {
                 </button>
               )}
             </div>
+          )}
+          {emailVerified && step > 1 && (draftSavedAt || draftError) && (
+            <p className={`mt-2 mb-0 text-center text-xs ${draftError ? 'text-red-600' : 'text-slate-500'}`}>
+              {draftError ||
+                `Draft saved at ${formatTimeIST(draftSavedAt)}. To carry on later, come back to Join as Merchant and verify ${form.email.trim()} again.`}
+            </p>
           )}
         </form>
       </div>
