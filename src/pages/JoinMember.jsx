@@ -15,6 +15,8 @@ import {
 import { useAuth } from '../store/auth'
 
 const RESEND_SECONDS = 30
+// Used when the member has no referral code: the ALEOS master merchant's ID
+const DEFAULT_REFERRAL_CODE = 'ALEOS'
 
 const memberPoints = [
   { icon: 'bag', title: 'Earn on every purchase', text: 'Points are credited automatically at partner stores.' },
@@ -104,7 +106,7 @@ export default function JoinMember() {
           mobile,
           address: address.trim(),
           pincode,
-          referralCode: referralCode.trim(),
+          referralCode: referralCode.trim() || DEFAULT_REFERRAL_CODE,
           otp: otp.trim(),
         },
       })
@@ -121,7 +123,7 @@ export default function JoinMember() {
     <SplitPage
       eyebrow="Join as Member"
       title="Start Collecting Promotional Points"
-      description="Create your free account in a minute. You'll need your email and a referral code from an existing member."
+      description="Create your free account in a minute. You'll need your email, and a referral code if you have one."
       points={memberPoints}
     >
       {refCode ? (
@@ -236,15 +238,14 @@ export default function JoinMember() {
           className={inputClass}
         />
 
-        <label className={labelClass}>Referral Code *</label>
+        <label className={labelClass}>Referral Code (optional)</label>
         <input
           type="text"
           placeholder="From a member (ALE…) or a shop (ALM…)"
-          required
           value={referralCode}
           readOnly={!!refCode}
           onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-          className={`${inputClass} uppercase`}
+          className={`${inputClass} mb-1.5 uppercase`}
         />
 
         <label className="mb-4 flex items-start gap-2.5 text-[13px] leading-relaxed text-slate-600">

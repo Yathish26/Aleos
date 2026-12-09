@@ -19,6 +19,7 @@ const passbookIcons = {
   'Points used by member': 'tag',
   'Referral share': 'users',
   'ALEOS share': 'crown',
+  'Discount change': 'tag',
 }
 
 // Loyalty/SaaS wording shown for the server's passbook types (avoids wallet/payout terms)
@@ -28,6 +29,7 @@ const passbookLabels = {
   'Sign-up top-up': 'Starter campaign quota',
   Withdrawal: 'Promotional rebate settled',
   'Points used by member': 'Reward points applied as discount',
+  'Discount change': 'Discount % change fee',
 }
 
 function EmptyRow({ colSpan, children }) {

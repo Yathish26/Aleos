@@ -24,6 +24,8 @@ import { useAuth } from '../store/auth'
 const MIN_RECHARGE = 1000
 const GST_RATE = 0.18
 const GST_PERCENT = `${GST_RATE * 100}%`
+// Points taken from the wallet each time the merchant changes their discount %
+const DISCOUNT_CHANGE_FEE = 100
 const rupees = (n) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`
 
 // Shares of every bill's points — same as the server (it does the real split)
@@ -250,6 +252,20 @@ export default function MerchantDashboard() {
       setDiscountError('Discount must be more than 0% and at most 100%.')
       return
     }
+    // Same % as now: nothing to save, and nothing to charge
+    if (value === mainDiscount) {
+      setDiscountDraft(null)
+      return
+    }
+    if (walletBalance < DISCOUNT_CHANGE_FEE) {
+      setDiscountError(
+        `Changing your discount costs ${pts(DISCOUNT_CHANGE_FEE)}, you have ${pts(walletBalance)}. Please top up first.`,
+      )
+      return
+    }
+    if (!window.confirm(`Change your discount to ${value}%? This costs ${pts(DISCOUNT_CHANGE_FEE)} from your credits.`)) {
+      return
+    }
     setSavingDiscount(true)
     try {
       const res = await api('/merchants/me', {
@@ -260,6 +276,7 @@ export default function MerchantDashboard() {
       setData((d) => ({ ...d, merchant: res.merchant }))
       setDiscountDraft(null)
       setDiscountSaved(true)
+      setPassbookVersion((v) => v + 1) // the fee shows in the passbook
     } catch (err) {
       if (err.status === 401) signOutMerchant()
       else setDiscountError(err.message)
@@ -831,7 +848,7 @@ export default function MerchantDashboard() {
             </PanelTitle>
             <p className="mt-1 mb-0 text-[13px] text-slate-500">
               Members get this % of their bill as reward points. A ₹500 bill at {mainDiscount}% earns{' '}
-              {pts(Math.floor((500 * mainDiscount) / 100))}.
+              {pts(Math.floor((500 * mainDiscount) / 100))}. Each change costs {pts(DISCOUNT_CHANGE_FEE)}.
             </p>
           </div>
           {discountDraft === null && (
@@ -854,7 +871,7 @@ export default function MerchantDashboard() {
         {discountSaved && (
           <div className={`${infoBoxSuccessClass} mt-3 mb-0`}>
             <Icon name="checkCircle" className={inlineIconClass} />
-            Discount updated to {mainDiscount}%.
+            Discount updated to {mainDiscount}%. {pts(DISCOUNT_CHANGE_FEE)} deducted from your credits.
           </div>
         )}
 
