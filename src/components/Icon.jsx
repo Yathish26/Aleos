@@ -177,6 +177,12 @@ const paths = {
       <circle cx="12" cy="12" r="2" />
     </>
   ),
+  xCircle: (
+    <>
+      <circle cx="12" cy="12" r="10" />
+      <path d="m15 9-6 6M9 9l6 6" />
+    </>
+  ),
   clock: (
     <>
       <circle cx="12" cy="12" r="10" />

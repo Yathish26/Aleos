@@ -112,7 +112,9 @@ export default function MerchantDashboard() {
       .then((res) => {
         setPassbook(res.entries)
         // Referral and ALEOS shares can arrive from other shops' bills, so take the latest balance too
-        setData((d) => (d ? { ...d, merchant: { ...d.merchant, walletBalance: res.walletBalance } } : d))
+        setData((d) =>
+          d ? { ...d, merchant: { ...d.merchant, walletBalance: res.walletBalance, walletOnHold: res.walletOnHold ?? 0 } } : d,
+        )
       })
       .catch((err) => {
         if (err.status === 401) signOutMerchant()
@@ -140,6 +142,7 @@ export default function MerchantDashboard() {
           withdrawals: out.withdrawals,
           withdrawnToday: out.withdrawnToday,
           dailyWithdrawalLimit: out.dailyLimit,
+          minClaim: out.minClaim ?? 1,
           withdrawalFeePercent: out.feePercent ?? 0,
         }),
       )
@@ -160,7 +163,10 @@ export default function MerchantDashboard() {
   }
 
   const { merchant, transactions, payments } = data
-  const walletBalance = merchant.walletBalance ?? 0
+  // Credits reserved for reimbursement claims waiting for approval can't be issued or spent; walletBalance below is
+  // what's available. They leave the account only once ALEOS settles the claim.
+  const creditsReserved = merchant.walletOnHold ?? 0
+  const walletBalance = Math.max(0, (merchant.walletBalance ?? 0) - creditsReserved)
   // totalPoints = everything given on the bill (member + referrer + ALEOS); older bills only have pointsEarned
   const totalPoints = transactions.reduce((sum, t) => sum + (t.totalPoints ?? t.pointsEarned), 0)
   const totalSales = transactions.reduce((sum, t) => sum + t.purchaseAmount, 0)
@@ -173,12 +179,22 @@ export default function MerchantDashboard() {
   const rechargeValid = Number.isInteger(rechargeValue) && rechargeValue >= MIN_RECHARGE
   const rechargeGst = Math.round(rechargeValue * GST_RATE * 100) / 100
 
-  // Withdrawals: 1 point = ₹1 to the bank minus the admin's fee %, capped per day (the server enforces both)
-  const { withdrawals, withdrawnToday, dailyWithdrawalLimit, withdrawalFeePercent } = data
+  // Reimbursement claims: 1 point = ₹1 to the bank minus the admin's deduction %, with an admin-set minimum per claim
+  // and a cap per day (the server enforces all of it). A claim is a request — ALEOS approves and settles it.
+  const { withdrawals, withdrawnToday, dailyWithdrawalLimit, minClaim, withdrawalFeePercent } = data
   const withdrawLeftToday = Math.max(0, dailyWithdrawalLimit - withdrawnToday)
   const withdrawMax = Math.min(withdrawLeftToday, walletBalance)
+  const canClaim = withdrawMax >= minClaim
   const withdrawValue = Number(withdrawAmount) || 0
-  const withdrawValid = Number.isInteger(withdrawValue) && withdrawValue >= 1 && withdrawValue <= withdrawMax
+  const withdrawValid = Number.isInteger(withdrawValue) && withdrawValue >= minClaim && withdrawValue <= withdrawMax
+  // Why a claim can't be made right now, or '' if it can
+  const claimBlockedReason = canClaim
+    ? ''
+    : withdrawLeftToday === 0
+      ? `You've reached today's claim limit of ${dailyWithdrawalLimit.toLocaleString('en-IN')} pts — try again tomorrow.`
+      : withdrawLeftToday < minClaim
+        ? `Only ${withdrawLeftToday.toLocaleString('en-IN')} pts left in today's limit, below the ${minClaim.toLocaleString('en-IN')} pts minimum — try again tomorrow.`
+        : `You need at least ${minClaim.toLocaleString('en-IN')} pts of available credits to make a claim.`
   const bankLast4 = merchant.accountNumber ? merchant.accountNumber.slice(-4) : null
 
   // The Merchant ID doubles as a referral code new members can sign up with
@@ -440,18 +456,15 @@ export default function MerchantDashboard() {
     }
   }
 
-  // DUMMY payout for now — the server takes the points and records the payout without sending money
+  // Submits a reimbursement claim: the server reserves the credits and ALEOS settles it later from Payouts
   async function handleWithdraw(e) {
     e.preventDefault()
     setWithdrawError('')
     setWithdrawn(null)
     if (!withdrawValid) {
       setWithdrawError(
-        withdrawMax === 0
-          ? withdrawLeftToday === 0
-            ? `You've reached today's settlement limit of ${pts(dailyWithdrawalLimit)}.`
-            : 'No promotional credits available to settle.'
-          : `Enter a whole number of points from 1 to ${withdrawMax.toLocaleString('en-IN')}.`,
+        claimBlockedReason ||
+          `Enter a whole number of points from ${minClaim.toLocaleString('en-IN')} to ${withdrawMax.toLocaleString('en-IN')}.`,
       )
       return
     }
@@ -464,13 +477,14 @@ export default function MerchantDashboard() {
       })
       setData((d) => ({
         ...d,
-        merchant: { ...d.merchant, walletBalance: res.walletBalance },
+        merchant: { ...d.merchant, walletBalance: res.walletBalance, walletOnHold: res.walletOnHold ?? 0 },
         withdrawals: [res.withdrawal, ...d.withdrawals],
         withdrawnToday: res.withdrawnToday,
+        dailyWithdrawalLimit: res.dailyLimit ?? d.dailyWithdrawalLimit,
+        minClaim: res.minClaim ?? d.minClaim,
         withdrawalFeePercent: res.feePercent ?? d.withdrawalFeePercent,
       }))
       setWithdrawn(res.withdrawal)
-      reloadPassbook()
       setWithdrawAmount('')
     } catch (err) {
       if (err.status === 401) signOutMerchant()
@@ -805,6 +819,11 @@ export default function MerchantDashboard() {
           Available Promotional Credits
         </div>
         <div className="text-3xl font-extrabold text-brand-navy">{pts(walletBalance)}</div>
+        {creditsReserved > 0 && (
+          <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700">
+            <Icon name="clock" className="h-3.5 w-3.5" />+ {pts(creditsReserved)} reserved for pending reimbursement claims
+          </div>
+        )}
         <div className="mt-0.5 text-xs text-brand-navy/70">
           Credits you can issue to members as reward points. Each ₹1 of campaign quota = 1 credit, plus {GST_PERCENT} GST.
         </div>
@@ -849,33 +868,37 @@ export default function MerchantDashboard() {
           {withdrawn && (
             <div className={infoBoxSuccessClass}>
               <Icon name="checkCircle" className={inlineIconClass} />
-              {pts(withdrawn.points)} settled as promotional rebate · {rupees(withdrawn.amount)} reimbursed to{' '}
+              Claim request submitted for {pts(withdrawn.points)} · {rupees(withdrawn.amount)} to{' '}
               {withdrawn.bankName || 'your settlement account'} ··{withdrawn.accountLast4}
-              {withdrawn.fee > 0 && ` (after ${rupees(withdrawn.fee)} platform settlement & audit fee)`}. Ref:{' '}
-              {withdrawn.reference}
+              {withdrawn.fee > 0 && ` (after ${rupees(withdrawn.fee)} deduction)`}. It’s pending approval — these
+              credits are reserved until then, and we’ll email you once it’s settled.
             </div>
           )}
           <label className={labelClass}>
             Claim Marketing Reimbursement (1 pt = ₹1
-            {withdrawalFeePercent > 0 ? `, Platform Settlement & Audit Fee ${withdrawalFeePercent}%` : ''})
+            {withdrawalFeePercent > 0 ? `, ${withdrawalFeePercent}% deduction` : ''})
           </label>
           <div className="flex flex-wrap items-stretch gap-2 sm:flex-nowrap">
             <input
               type="number"
               inputMode="numeric"
-              min="1"
+              min={minClaim}
               max={withdrawMax || undefined}
               step="1"
-              placeholder={withdrawMax > 0 ? `Up to ${withdrawMax.toLocaleString('en-IN')}` : '0'}
+              placeholder={
+                canClaim
+                  ? `${minClaim.toLocaleString('en-IN')} – ${withdrawMax.toLocaleString('en-IN')}`
+                  : `Min ${minClaim.toLocaleString('en-IN')}`
+              }
               value={withdrawAmount}
-              disabled={!bankLast4 || withdrawMax === 0}
+              disabled={!bankLast4 || !canClaim}
               onChange={(e) => setWithdrawAmount(e.target.value)}
               className={`${inputClass.replace('mb-4 ', '')} min-w-0 flex-1`}
             />
             <button
               type="button"
               className={`${btnSecondary} whitespace-nowrap`}
-              disabled={!bankLast4 || withdrawMax === 0}
+              disabled={!bankLast4 || !canClaim}
               onClick={() => setWithdrawAmount(String(withdrawMax))}
             >
               Max
@@ -885,7 +908,7 @@ export default function MerchantDashboard() {
               className={`${btnPrimary} basis-full whitespace-nowrap sm:basis-auto`}
               disabled={withdrawing || !withdrawValid || !bankLast4}
             >
-              {withdrawing ? 'Processing…' : 'Settle Promotional Rebate'}
+              {withdrawing ? 'Submitting…' : 'Submit Claim'}
             </button>
           </div>
           <div className="mt-1.5 text-xs text-brand-navy/70">
@@ -893,11 +916,12 @@ export default function MerchantDashboard() {
               ? 'No settlement account on file — contact support to add your business account details.'
               : withdrawValid
                 ? withdrawFee > 0
-                  ? `${rupees(withdrawValue)} − ${rupees(withdrawFee)} platform settlement & audit fee (${withdrawalFeePercent}%) = ${rupees(withdrawNet)} reimbursed to ${merchant.bankName || 'your settlement account'} ··${bankLast4} (test settlement).`
-                  : `${rupees(withdrawValue)} reimbursed to ${merchant.bankName || 'your settlement account'} ··${bankLast4} (test settlement).`
-                : `Reimbursements are settled to ${merchant.bankName || 'your settlement account'} ··${bankLast4}.`}{' '}
-            Today: {withdrawnToday.toLocaleString('en-IN')} / {dailyWithdrawalLimit.toLocaleString('en-IN')} pts settled
-            {withdrawLeftToday === 0 && ' — daily limit reached, try again tomorrow'}.
+                  ? `${rupees(withdrawValue)} − ${rupees(withdrawFee)} deduction (${withdrawalFeePercent}%) = ${rupees(withdrawNet)} to ${merchant.bankName || 'your settlement account'} ··${bankLast4} once approved.`
+                  : `${rupees(withdrawValue)} to ${merchant.bankName || 'your settlement account'} ··${bankLast4} once approved.`
+                : claimBlockedReason ||
+                  `Claims are reviewed by ALEOS and settled to ${merchant.bankName || 'your settlement account'} ··${bankLast4}. The credits are reserved until then.`}{' '}
+            Minimum claim {minClaim.toLocaleString('en-IN')} pts · Today: {withdrawnToday.toLocaleString('en-IN')} /{' '}
+            {dailyWithdrawalLimit.toLocaleString('en-IN')} pts claimed.
           </div>
         </form>
       </div>

@@ -32,6 +32,13 @@ const passbookLabels = {
   'Discount change': 'Discount % change fee',
 }
 
+// How each reimbursement claim status is shown
+const claimStatus = {
+  pending: { label: 'Pending', icon: 'clock', className: 'bg-amber-50 text-amber-700' },
+  paid: { label: 'Settled', icon: 'checkCircle', className: 'bg-emerald-50 text-emerald-700' },
+  rejected: { label: 'Rejected', icon: 'xCircle', className: 'bg-red-50 text-red-600' },
+}
+
 function EmptyRow({ colSpan, children }) {
   return (
     <tr>
@@ -75,7 +82,7 @@ export default function MerchantHistory({
     { id: 'passbook', icon: 'book', label: 'Passbook', count: passbook?.length },
     { id: 'used', icon: 'tag', label: 'Discounts Applied', count: redemptions.length },
     { id: 'recharges', icon: 'coins', label: 'Credit Purchases', count: payments.length },
-    { id: 'withdrawals', icon: 'repeat', label: 'Rebate Settlements', count: withdrawals.length },
+    { id: 'withdrawals', icon: 'repeat', label: 'Reimbursement Claims', count: withdrawals.length },
   ]
 
   return (
@@ -267,42 +274,75 @@ export default function MerchantHistory({
           <table className={tableClass}>
             <thead className={theadClass}>
               <tr>
-                <th className={thClass}>Date</th>
-                <th className={thClass}>Settled To</th>
+                <th className={thClass}>Claimed On</th>
+                <th className={thClass}>Settle To</th>
+                <th className={thClass}>Status</th>
                 <th className={`${thClass} text-right`}>Credits</th>
-                <th className={`${thClass} text-right`}>Reimbursed</th>
+                <th className={`${thClass} text-right`}>Amount</th>
                 <th className={`${thClass} text-right`}>Credits After</th>
               </tr>
             </thead>
             <tbody>
               {withdrawals.length === 0 ? (
-                <EmptyRow colSpan={5}>No promotional rebates settled yet.</EmptyRow>
+                <EmptyRow colSpan={6}>No reimbursement claims yet.</EmptyRow>
               ) : (
-                withdrawals.map((w) => (
-                  <tr key={w._id} className={rowClass}>
-                    <DateCell value={w.createdAt} />
-                    <td className={tdClass}>
-                      <span className="block font-bold text-brand-navy">
-                        {w.bankName || 'Settlement account'} ··{w.accountLast4}
-                      </span>
-                      <span className="text-xs text-slate-500">
-                        {w.mode === 'dummy' ? 'Test · ' : ''}Ref {w.reference}
-                      </span>
-                    </td>
-                    <td className={`${tdClass} text-right font-semibold text-red-600`}>−{pts(w.points)}</td>
-                    <td className={`${tdClass} text-right`}>
-                      <span className="block font-semibold">{rupees(w.amount)}</span>
-                      {w.fee > 0 && (
-                        <span className="text-xs text-slate-500">
-                          after {rupees(w.fee)} platform settlement & audit fee ({w.feePercent}%)
+                withdrawals.map((w) => {
+                  // Claims from before approvals existed have no status and were settled straight away
+                  const status = w.status || 'paid'
+                  const badge = claimStatus[status] || claimStatus.paid
+                  return (
+                    <tr key={w._id} className={rowClass}>
+                      <DateCell value={w.createdAt} />
+                      <td className={tdClass}>
+                        <span className="block font-bold text-brand-navy">
+                          {w.bankName || 'Settlement account'} ··{w.accountLast4}
                         </span>
-                      )}
-                    </td>
-                    <td className={`${tdClass} text-right text-slate-600`}>
-                      {w.walletBalanceAfter != null ? pts(w.walletBalanceAfter) : '—'}
-                    </td>
-                  </tr>
-                ))
+                        {w.reference && (
+                          <span className="text-xs text-slate-500">
+                            {w.mode === 'dummy' ? 'Test · ' : ''}Ref {w.reference}
+                          </span>
+                        )}
+                      </td>
+                      <td className={tdClass}>
+                        <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold ${badge.className}`}>
+                          <Icon name={badge.icon} className="h-3.5 w-3.5" />
+                          {badge.label}
+                        </span>
+                        {status === 'paid' && w.paidAt && (
+                          <span className="block text-xs text-slate-500">on {formatDate(w.paidAt)}</span>
+                        )}
+                        {status === 'rejected' && (
+                          <span className="block max-w-56 text-xs text-slate-500">
+                            {w.rejectedAt && `on ${formatDate(w.rejectedAt)} · `}
+                            {w.rejectionReason}
+                          </span>
+                        )}
+                        {status === 'pending' && <span className="block text-xs text-slate-500">Awaiting approval</span>}
+                      </td>
+                      <td
+                        className={`${tdClass} text-right font-semibold whitespace-nowrap ${
+                          status === 'paid' ? 'text-red-600' : status === 'pending' ? 'text-amber-700' : 'text-slate-400 line-through'
+                        }`}
+                      >
+                        {status === 'paid' ? `−${pts(w.points)}` : pts(w.points)}
+                        {status === 'pending' && <span className="block text-xs font-normal no-underline">reserved</span>}
+                      </td>
+                      <td className={`${tdClass} text-right`}>
+                        <span className={`block font-semibold ${status === 'rejected' ? 'text-slate-400' : ''}`}>
+                          {rupees(w.amount)}
+                        </span>
+                        {w.fee > 0 && (
+                          <span className="text-xs text-slate-500">
+                            after {rupees(w.fee)} deduction ({w.feePercent}%)
+                          </span>
+                        )}
+                      </td>
+                      <td className={`${tdClass} text-right text-slate-600`}>
+                        {w.walletBalanceAfter != null ? pts(w.walletBalanceAfter) : '—'}
+                      </td>
+                    </tr>
+                  )
+                })
               )}
             </tbody>
           </table>

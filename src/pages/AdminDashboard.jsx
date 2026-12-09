@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { api, formatDate, formatTimeIST } from '../api'
+import AdminPayouts from '../components/AdminPayouts'
 import Icon, { inlineIconClass } from '../components/Icon'
 import Layout from '../components/Layout'
 import Pagination from '../components/Pagination'
@@ -69,6 +70,11 @@ export default function AdminDashboard() {
   const [feeDraft, setFeeDraft] = useState('')
   const [savingSettings, setSavingSettings] = useState(false)
   const [settingsSaved, setSettingsSaved] = useState(false)
+  // Reimbursement claim limits: smallest claim and most points per merchant per day
+  const [claimMinDraft, setClaimMinDraft] = useState('')
+  const [claimDailyDraft, setClaimDailyDraft] = useState('')
+  const [savingLimits, setSavingLimits] = useState(false)
+  const [limitsSaved, setLimitsSaved] = useState(false)
   // Sign-up wallet recharge amounts (₹ = points); optionsDraft holds what's typed, one string per box
   const [optionsDraft, setOptionsDraft] = useState([])
   const [savingOptions, setSavingOptions] = useState(false)
@@ -103,6 +109,8 @@ export default function AdminDashboard() {
   const [paymentPaging, setPaymentPaging] = useState(null)
   const [paymentSummary, setPaymentSummary] = useState(null)
   const [loadingPayments, setLoadingPayments] = useState(false)
+  // Payouts (merchants' reimbursement claims): { pending, paid, rejected } counts for the tab label
+  const [payoutCounts, setPayoutCounts] = useState(null)
 
   // Runs an admin API call; logs out if the login has expired
   const adminApi = useCallback(
@@ -125,6 +133,14 @@ export default function AdminDashboard() {
     if (adminToken) loadStats()
   }, [adminToken, loadStats])
 
+  // How many payout requests wait for review, for the Payouts tab label (the Payouts tab keeps it up to date)
+  useEffect(() => {
+    if (!adminToken) return
+    adminApi('/admin/payouts?status=pending&limit=1')
+      .then((d) => setPayoutCounts(d.counts))
+      .catch(() => {}) // only the label; the tab itself shows any error
+  }, [adminToken, adminApi])
+
   useEffect(() => {
     if (!adminToken || tab !== 'master') return
     adminApi('/admin/master-merchant')
@@ -138,6 +154,8 @@ export default function AdminDashboard() {
       .then((d) => {
         setSettings(d.settings)
         setFeeDraft(String(d.settings.withdrawalFeePercent ?? 0))
+        setClaimMinDraft(String(d.settings.claimMinPoints ?? 10000))
+        setClaimDailyDraft(String(d.settings.claimDailyLimit ?? 15000))
         setOptionsDraft((d.settings.signupRechargeOptions || []).map(String))
       })
       .catch((err) => setError(err.message))
@@ -310,6 +328,37 @@ export default function AdminDashboard() {
     }
   }
 
+  async function saveClaimLimits(e) {
+    e.preventDefault()
+    setError('')
+    setLimitsSaved(false)
+    const minPoints = Number(claimMinDraft)
+    const dailyLimit = Number(claimDailyDraft)
+    if (!Number.isInteger(minPoints) || minPoints < 1 || !Number.isInteger(dailyLimit) || dailyLimit < 1) {
+      setError('Claim limits must be whole numbers of points, at least 1.')
+      return
+    }
+    if (minPoints > dailyLimit) {
+      setError('Minimum claim cannot be more than the daily claim limit.')
+      return
+    }
+    setSavingLimits(true)
+    try {
+      const d = await adminApi('/admin/settings', {
+        method: 'PATCH',
+        body: { claimMinPoints: minPoints, claimDailyLimit: dailyLimit },
+      })
+      setSettings(d.settings)
+      setClaimMinDraft(String(d.settings.claimMinPoints))
+      setClaimDailyDraft(String(d.settings.claimDailyLimit))
+      setLimitsSaved(true)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSavingLimits(false)
+    }
+  }
+
   async function saveRechargeOptions(e) {
     e.preventDefault()
     setError('')
@@ -425,6 +474,9 @@ export default function AdminDashboard() {
         </button>
         <button className={tabClass(tab === 'payments')} onClick={() => setTab('payments')}>
           Payments
+        </button>
+        <button className={tabClass(tab === 'payouts')} onClick={() => setTab('payouts')}>
+          Payouts {payoutCounts?.pending ? `(${payoutCounts.pending} pending)` : ''}
         </button>
         <button className={tabClass(tab === 'settings')} onClick={() => setTab('settings')}>
           Settings
@@ -698,6 +750,8 @@ export default function AdminDashboard() {
             </>
           )}
         </div>
+      ) : tab === 'payouts' ? (
+        <AdminPayouts adminApi={adminApi} onCountsChange={setPayoutCounts} />
       ) : tab === 'payments' ? (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -978,6 +1032,62 @@ export default function AdminDashboard() {
             />
             <button type="submit" className={`${btnBase} bg-brand-navy text-white whitespace-nowrap`} disabled={savingSettings}>
               {savingSettings ? 'Saving…' : 'Save'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {tab === 'settings' && (
+        <div className="mt-4 max-w-lg rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <PanelTitle icon="banknote" className="mt-0 mb-1">
+            Reimbursement Claim Limits
+          </PanelTitle>
+          <p className="mt-0 mb-3 text-[13px] text-slate-500">
+            Each claim must be at least the minimum, and a merchant can claim at most the daily limit per day (Indian
+            time; rejected claims don’t count). Changes apply to new claims only.
+          </p>
+          {limitsSaved && (
+            <div className={`${infoBoxAdminClass} mb-3`}>
+              <Icon name="checkCircle" className={inlineIconClass} />
+              Claims now {settings.claimMinPoints.toLocaleString('en-IN')} pts minimum, up to{' '}
+              {settings.claimDailyLimit.toLocaleString('en-IN')} pts per day.
+            </div>
+          )}
+          <form onSubmit={saveClaimLimits}>
+            <div className="mb-3 grid grid-cols-2 gap-2">
+              <label className="text-[13px] text-slate-600">
+                Minimum per claim (pts)
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  step="1"
+                  value={claimMinDraft}
+                  onChange={(e) => {
+                    setClaimMinDraft(e.target.value)
+                    setLimitsSaved(false)
+                  }}
+                  className={`${inputClass.replace('mb-4 ', '')} mt-1 w-full`}
+                />
+              </label>
+              <label className="text-[13px] text-slate-600">
+                Maximum per day (pts)
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  step="1"
+                  value={claimDailyDraft}
+                  onChange={(e) => {
+                    setClaimDailyDraft(e.target.value)
+                    setLimitsSaved(false)
+                  }}
+                  className={`${inputClass.replace('mb-4 ', '')} mt-1 w-full`}
+                />
+              </label>
+            </div>
+            <button type="submit" className={`${btnBase} bg-brand-navy text-white whitespace-nowrap`} disabled={savingLimits}>
+              {savingLimits ? 'Saving…' : 'Save Limits'}
             </button>
           </form>
         </div>
