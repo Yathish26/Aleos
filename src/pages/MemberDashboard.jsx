@@ -11,10 +11,56 @@ import { useAuth } from '../store/auth'
 
 // Sample partner shops and the reward % each offers (illustration only, not real merchants)
 const sampleShops = [
-  { emoji: '🥞', shop: 'Sri Ganesh Upahara', note: 'Tiffin · Moodbidri', percent: 10 },
-  { emoji: '☕', shop: 'Kambada Cafe', note: 'Cafe · Moodbidri', percent: 10 },
-  { emoji: '🛍️', shop: 'Vaishnavi Silks', note: 'Sarees · Moodbidri', percent: 5 },
+  // instagram / facebook / google: sample social pages, shown as text only (not linked, since these shops are made up)
+  {
+    emoji: '🥞',
+    shop: 'Sri Ganesh Upahara',
+    note: 'Tiffin · Moodbidri',
+    percent: 10,
+    instagram: 'ganesh_upahar',
+    facebook: 'Sri Ganesh Upahara',
+    google: true,
+  },
+  {
+    emoji: '☕',
+    shop: 'Kambada Cafe',
+    note: 'Cafe · Moodbidri',
+    percent: 10,
+    instagram: 'kadamba_cafe',
+    facebook: 'Kambada Cafe',
+    google: true,
+  },
+  {
+    emoji: '🛍️',
+    shop: 'Vaishnavi Silks',
+    note: 'Sarees · Moodbidri',
+    percent: 5,
+    instagram: 'vaishnavi_silks',
+    facebook: 'Vaishnavi Silks',
+    google: true,
+  },
 ]
+
+// One small icon + text per social page a shop has: Instagram, Facebook, Google Business Profile
+function ShopSocials({ shop }) {
+  const items = [
+    shop.instagram && { icon: 'instagram', label: 'Instagram', text: `@${shop.instagram}`, tone: 'text-pink-600' },
+    shop.facebook && { icon: 'facebook', label: 'Facebook', text: shop.facebook, tone: 'text-blue-600' },
+    shop.google && { icon: 'mapPin', label: 'Google Business Profile', text: 'Google Business', tone: 'text-emerald-600' },
+  ].filter(Boolean)
+  if (!items.length) return null
+  return (
+    <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+      {items.map((it) => (
+        <span key={it.icon} className={`flex min-w-0 max-w-full items-center gap-1 text-xs font-semibold ${it.tone}`}>
+          <Icon name={it.icon} className="h-3.5 w-3.5 shrink-0" />
+          <span className="sr-only">{it.label}:</span>
+          <span className="truncate leading-none">{it.text}</span>
+        </span>
+      ))}
+    </div>
+  )
+}
 
 export default function MemberDashboard() {
   const navigate = useNavigate()
@@ -193,6 +239,7 @@ Start today in 2 minutes: ${merchantLink}`
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-bold text-brand-navy">{s.shop}</div>
                 <div className="text-xs text-slate-500">{s.note}</div>
+                <ShopSocials shop={s} />
               </div>
               <span className="text-sm font-extrabold whitespace-nowrap text-emerald-600">{s.percent}% rewards</span>
             </div>
