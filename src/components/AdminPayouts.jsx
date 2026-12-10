@@ -238,6 +238,11 @@ export default function AdminPayouts({ adminApi, onCountsChange }) {
                       <span className="block text-xs text-slate-500">
                         {pts(p.points)} − {rupees(p.fee)} ({p.feePercent ?? 0}%)
                       </span>
+                      {p.gst > 0 && (
+                        <span className="block text-xs text-slate-500">
+                          − {rupees(p.gst)} GST ({p.gstPercent}%)
+                        </span>
+                      )}
                     </td>
                     <td className={`${tdClass} min-w-56`}>
                       {status === 'pending' && !isActing && (

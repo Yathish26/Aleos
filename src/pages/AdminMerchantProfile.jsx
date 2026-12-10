@@ -257,6 +257,7 @@ export default function AdminMerchantProfile() {
         Total recharged {rupees(summary.amountRecharged)} · GST {rupees(summary.rechargeGst ?? 0)}
         {summary.rechargeFees > 0 && <> · old convenience fees {rupees(summary.rechargeFees)}</>} · withdrawal
         fees {rupees(summary.withdrawalFees)}
+        {summary.withdrawalGst > 0 && <> + GST {rupees(summary.withdrawalGst)}</>}
       </div>
       <MerchantHistory
         passbook={passbook}

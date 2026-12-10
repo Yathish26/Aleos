@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { api, formatDate, formatTimeIST } from '../api'
+import AdminLegalPages from '../components/AdminLegalPages'
 import AdminPayouts from '../components/AdminPayouts'
 import Icon, { inlineIconClass } from '../components/Icon'
-import Layout from '../components/Layout'
 import Pagination from '../components/Pagination'
 import PanelTitle from '../components/PanelTitle'
 import {
@@ -68,6 +68,9 @@ export default function AdminDashboard() {
   // App settings (withdrawal fee %); feeDraft is what's typed in the box
   const [settings, setSettings] = useState(null)
   const [feeDraft, setFeeDraft] = useState('')
+  // GST on the withdrawal fee: on/off and its %
+  const [gstEnabledDraft, setGstEnabledDraft] = useState(false)
+  const [gstDraft, setGstDraft] = useState('')
   const [savingSettings, setSavingSettings] = useState(false)
   const [settingsSaved, setSettingsSaved] = useState(false)
   // Reimbursement claim limits: smallest claim and most points per merchant per day
@@ -154,6 +157,8 @@ export default function AdminDashboard() {
       .then((d) => {
         setSettings(d.settings)
         setFeeDraft(String(d.settings.withdrawalFeePercent ?? 0))
+        setGstEnabledDraft(!!d.settings.withdrawalGstEnabled)
+        setGstDraft(String(d.settings.withdrawalGstPercent ?? 18))
         setClaimMinDraft(String(d.settings.claimMinPoints ?? 10000))
         setClaimDailyDraft(String(d.settings.claimDailyLimit ?? 15000))
         setOptionsDraft((d.settings.signupRechargeOptions || []).map(String))
@@ -315,11 +320,21 @@ export default function AdminDashboard() {
       setError('Withdrawal fee must be between 0% and 100%.')
       return
     }
+    const gstPercent = Number(gstDraft)
+    if (gstDraft === '' || !Number.isFinite(gstPercent) || gstPercent < 0 || gstPercent > 100) {
+      setError('GST must be between 0% and 100%.')
+      return
+    }
     setSavingSettings(true)
     try {
-      const d = await adminApi('/admin/settings', { method: 'PATCH', body: { withdrawalFeePercent: percent } })
+      const d = await adminApi('/admin/settings', {
+        method: 'PATCH',
+        body: { withdrawalFeePercent: percent, withdrawalGstEnabled: gstEnabledDraft, withdrawalGstPercent: gstPercent },
+      })
       setSettings(d.settings)
       setFeeDraft(String(d.settings.withdrawalFeePercent))
+      setGstEnabledDraft(!!d.settings.withdrawalGstEnabled)
+      setGstDraft(String(d.settings.withdrawalGstPercent))
       setSettingsSaved(true)
     } catch (err) {
       setError(err.message)
@@ -436,17 +451,70 @@ export default function AdminDashboard() {
     navigate('/')
   }
 
+  // Sidebar tabs; `count` shows as a small amber badge (things waiting for review)
+  const tabs = [
+    { id: 'merchants', label: 'Merchants', icon: 'store', count: stats?.pendingMerchants },
+    { id: 'members', label: 'Members', icon: 'users' },
+    { id: 'master', label: 'Master Merchant', icon: 'crown' },
+    { id: 'payments', label: 'Payments', icon: 'creditCard' },
+    { id: 'payouts', label: 'Payouts', icon: 'banknote', count: payoutCounts?.pending },
+    { id: 'settings', label: 'Settings', icon: 'settings' },
+    { id: 'sales', label: 'Sales', icon: 'trending' },
+  ]
+
   const tabClass = (active) =>
-    `rounded-lg px-4 py-2 text-[13px] font-semibold ${active ? 'bg-brand-navy text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}`
+    `flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-left text-[13px] font-semibold whitespace-nowrap transition-colors ${
+      active ? 'bg-brand-navy text-white' : 'text-slate-600 hover:bg-slate-100 hover:text-brand-navy'
+    }`
+
+  const tabButtons = tabs.map((t) => (
+    <button key={t.id} className={tabClass(tab === t.id)} onClick={() => setTab(t.id)}>
+      <Icon name={t.icon} className="h-4.5 w-4.5 shrink-0" />
+      <span className="flex-1">{t.label}</span>
+      {t.count > 0 && (
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[10px] leading-none font-bold text-white">
+          {t.count}
+        </span>
+      )}
+    </button>
+  ))
 
   return (
-    <Layout>
-      <div className="mb-2.5 flex items-center justify-between">
-        <h2 className="m-0 text-xl font-semibold text-brand-blue">Admin Monitoring Panel</h2>
-        <button className={`${btnDanger} px-3 py-1.5 text-xs`} onClick={handleLogout}>
-          Logout Admin
-        </button>
+    <div className="min-h-screen bg-slate-50">
+      {/* Sidebar (laptop / desktop): fixed full-height column */}
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-slate-200 bg-white md:flex">
+        <div className="flex h-16 items-center gap-2 border-b border-slate-200 px-5">
+          <img src="/title.png" alt="ALEOS" className="h-7 w-auto" />
+          <span className="text-xs font-bold tracking-wider text-slate-400 uppercase">Admin</span>
+        </div>
+        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto p-3">{tabButtons}</nav>
+        <div className="border-t border-slate-200 p-3">
+          <button
+            className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold text-red-600 hover:bg-red-50"
+            onClick={handleLogout}
+          >
+            <Icon name="logOut" className="h-4.5 w-4.5 shrink-0" />
+            Logout
+          </button>
+        </div>
+      </aside>
+
+      {/* Top bar + scrollable tab row (phones) */}
+      <div className="sticky top-0 z-30 border-b border-slate-200 bg-white md:hidden">
+        <div className="flex h-14 items-center justify-between px-4">
+          <div className="flex items-center gap-2">
+            <img src="/title.png" alt="ALEOS" className="h-6 w-auto" />
+            <span className="text-xs font-bold tracking-wider text-slate-400 uppercase">Admin</span>
+          </div>
+          <button className={`${btnDanger} px-3 py-1.5 text-xs`} onClick={handleLogout}>
+            Logout
+          </button>
+        </div>
+        <nav className="flex gap-1 overflow-x-auto px-3 pb-2">{tabButtons}</nav>
       </div>
+
+      <main className="px-4 py-6 sm:px-6 md:ml-60 lg:px-8">
+      <h2 className="mt-0 mb-2.5 text-xl font-semibold text-brand-blue">Admin Monitoring Panel</h2>
 
       <div className={infoBoxAdminClass}>
         <Icon name="chart" className={inlineIconClass} />
@@ -460,30 +528,6 @@ export default function AdminDashboard() {
         <StatTile label="Points Issued" value={stats ? `${stats.networkTotalPoints} pts` : '–'} tone="green" />
         <StatTile label="Merchants" value={stats?.totalMerchants ?? '–'} />
         <StatTile label="Pending Approval" value={stats?.pendingMerchants ?? '–'} tone="amber" />
-      </div>
-
-      <div className="mb-4 flex flex-wrap gap-2">
-        <button className={tabClass(tab === 'merchants')} onClick={() => setTab('merchants')}>
-          Merchants {stats?.pendingMerchants ? `(${stats.pendingMerchants} pending)` : ''}
-        </button>
-        <button className={tabClass(tab === 'members')} onClick={() => setTab('members')}>
-          Members
-        </button>
-        <button className={tabClass(tab === 'master')} onClick={() => setTab('master')}>
-          Master Merchant
-        </button>
-        <button className={tabClass(tab === 'payments')} onClick={() => setTab('payments')}>
-          Payments
-        </button>
-        <button className={tabClass(tab === 'payouts')} onClick={() => setTab('payouts')}>
-          Payouts {payoutCounts?.pending ? `(${payoutCounts.pending} pending)` : ''}
-        </button>
-        <button className={tabClass(tab === 'settings')} onClick={() => setTab('settings')}>
-          Settings
-        </button>
-        <button className={tabClass(tab === 'sales')} onClick={() => setTab('sales')}>
-          Sales
-        </button>
       </div>
 
       {tab === 'merchants' ? (
@@ -1006,30 +1050,99 @@ export default function AdminDashboard() {
             Merchant Withdrawal Fee
           </PanelTitle>
           <p className="mt-0 mb-3 text-[13px] text-slate-500">
-            % kept from every merchant withdrawal. At {settings?.withdrawalFeePercent ?? 0}%, withdrawing 1,000 points
-            sends ₹{(1000 - (1000 * (settings?.withdrawalFeePercent ?? 0)) / 100).toLocaleString('en-IN')} to their bank.
-            Changes apply to new withdrawals only.
+            % kept from every merchant withdrawal, with GST on that fee if switched on. Changes apply to new
+            withdrawals only.
           </p>
           {settingsSaved && (
             <div className={`${infoBoxAdminClass} mb-3`}>
               <Icon name="checkCircle" className={inlineIconClass} />
-              Withdrawal fee set to {settings.withdrawalFeePercent}%.
+              Withdrawal fee set to {settings.withdrawalFeePercent}%
+              {settings.withdrawalGstEnabled ? `, plus ${settings.withdrawalGstPercent}% GST on the fee` : ', no GST'}.
             </div>
           )}
-          <form onSubmit={saveSettings} className="flex items-stretch gap-2">
-            <input
-              type="number"
-              inputMode="decimal"
-              min="0"
-              max="100"
-              step="0.01"
-              value={feeDraft}
-              onChange={(e) => {
-                setFeeDraft(e.target.value)
-                setSettingsSaved(false)
-              }}
-              className={`${inputClass.replace('mb-4 ', '')} min-w-0 flex-1`}
-            />
+          <form onSubmit={saveSettings}>
+            <label className="mb-3 block text-[13px] text-slate-600">
+              Withdrawal fee (%)
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                max="100"
+                step="0.01"
+                value={feeDraft}
+                onChange={(e) => {
+                  setFeeDraft(e.target.value)
+                  setSettingsSaved(false)
+                }}
+                className={`${inputClass.replace('mb-4 ', '')} mt-1 w-full`}
+              />
+            </label>
+
+            <label className="mb-2 flex cursor-pointer items-center gap-2 text-[13px] font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={gstEnabledDraft}
+                onChange={(e) => {
+                  setGstEnabledDraft(e.target.checked)
+                  setSettingsSaved(false)
+                }}
+                className="h-4 w-4 accent-brand-navy"
+              />
+              Charge GST on the withdrawal fee
+            </label>
+            <label className={`mb-3 block text-[13px] text-slate-600 ${gstEnabledDraft ? '' : 'opacity-50'}`}>
+              GST on the fee (%)
+              <input
+                type="number"
+                inputMode="decimal"
+                min="0"
+                max="100"
+                step="0.01"
+                value={gstDraft}
+                disabled={!gstEnabledDraft}
+                onChange={(e) => {
+                  setGstDraft(e.target.value)
+                  setSettingsSaved(false)
+                }}
+                className={`${inputClass.replace('mb-4 ', '')} mt-1 w-full`}
+              />
+            </label>
+
+            {(() => {
+              // Worked example from what's typed: same maths as the server (to the paisa)
+              const feePct = Math.max(0, Number(feeDraft) || 0)
+              const gstPct = gstEnabledDraft ? Math.max(0, Number(gstDraft) || 0) : 0
+              const example = 10000
+              const fee = Math.round(example * feePct) / 100
+              const gst = Math.round(fee * gstPct) / 100
+              const total = Math.round((fee + gst) * 100) / 100
+              return (
+                <div className="mb-3 rounded-lg border border-slate-200 bg-white p-3 text-[13px] text-slate-600">
+                  <div className="mb-1 font-semibold text-slate-800">For ex {rupees(example)} withdrawal:</div>
+                  <div className="flex justify-between">
+                    <span>Withdrawal fee ({feePct}%)</span>
+                    <span>{rupees(fee)}</span>
+                  </div>
+                  {gstEnabledDraft && (
+                    <div className="flex justify-between">
+                      <span>
+                        GST ({gstPct}% on {rupees(fee)})
+                      </span>
+                      <span>{rupees(gst)}</span>
+                    </div>
+                  )}
+                  <div className="mt-1 flex justify-between border-t border-slate-100 pt-1 font-semibold text-slate-800">
+                    <span>Total deductions</span>
+                    <span>{rupees(total)}</span>
+                  </div>
+                  <div className="flex justify-between text-green-700">
+                    <span>Sent to their bank</span>
+                    <span>{rupees(example - total)}</span>
+                  </div>
+                </div>
+              )
+            })()}
+
             <button type="submit" className={`${btnBase} bg-brand-navy text-white whitespace-nowrap`} disabled={savingSettings}>
               {savingSettings ? 'Saving…' : 'Save'}
             </button>
@@ -1175,6 +1288,9 @@ export default function AdminDashboard() {
           </form>
         </div>
       )}
-    </Layout>
+
+      {tab === 'settings' && <AdminLegalPages adminApi={adminApi} />}
+      </main>
+    </div>
   )
 }

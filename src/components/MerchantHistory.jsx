@@ -334,6 +334,7 @@ export default function MerchantHistory({
                         {w.fee > 0 && (
                           <span className="text-xs text-slate-500">
                             after {rupees(w.fee)} deduction ({w.feePercent}%)
+                            {w.gst > 0 && ` + ${rupees(w.gst)} GST (${w.gstPercent}%)`}
                           </span>
                         )}
                       </td>

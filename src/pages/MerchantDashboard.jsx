@@ -100,6 +100,8 @@ export default function MerchantDashboard() {
   const [withdrawing, setWithdrawing] = useState(false)
   const [withdrawError, setWithdrawError] = useState('')
   const [withdrawn, setWithdrawn] = useState(null)
+  // Showing the fee / GST breakdown and waiting for the merchant to confirm the claim
+  const [confirmingClaim, setConfirmingClaim] = useState(false)
 
   // Wallet passbook (every point in and out); bump passbookVersion to reload it after anything that moves points
   const [passbook, setPassbook] = useState(null)
@@ -144,6 +146,7 @@ export default function MerchantDashboard() {
           dailyWithdrawalLimit: out.dailyLimit,
           minClaim: out.minClaim ?? 1,
           withdrawalFeePercent: out.feePercent ?? 0,
+          withdrawalGstPercent: out.gstPercent ?? 0, // GST on the fee; 0 when ALEOS has it off
         }),
       )
       .catch((err) => {
@@ -181,7 +184,8 @@ export default function MerchantDashboard() {
 
   // Reimbursement claims: 1 point = ₹1 to the bank minus the admin's deduction %, with an admin-set minimum per claim
   // and a cap per day (the server enforces all of it). A claim is a request — ALEOS approves and settles it.
-  const { withdrawals, withdrawnToday, dailyWithdrawalLimit, minClaim, withdrawalFeePercent } = data
+  const { withdrawals, withdrawnToday, dailyWithdrawalLimit, minClaim, withdrawalFeePercent, withdrawalGstPercent } =
+    data
   const withdrawLeftToday = Math.max(0, dailyWithdrawalLimit - withdrawnToday)
   const withdrawMax = Math.min(withdrawLeftToday, walletBalance)
   const canClaim = withdrawMax >= minClaim
@@ -201,8 +205,38 @@ export default function MerchantDashboard() {
   const referralCode = merchant.merchantId
   const referralLink = referralCode ? `${window.location.origin}/join/member?ref=${referralCode}` : ''
   const referralMessage = `Join ALEOS Rewards and earn points every time you shop at ${merchant.businessName}! Use referral code ${referralCode} or sign up here: ${referralLink}`
+  // Same maths as the server, to the paisa: fee on the claim, GST on the fee
   const withdrawFee = Math.round(withdrawValue * withdrawalFeePercent) / 100
-  const withdrawNet = Math.round((withdrawValue - withdrawFee) * 100) / 100
+  const withdrawGst = Math.round(withdrawFee * withdrawalGstPercent) / 100
+  const withdrawDeductions = Math.round((withdrawFee + withdrawGst) * 100) / 100
+  const withdrawNet = Math.round((withdrawValue - withdrawDeductions) * 100) / 100
+  const settlementAccount = `${merchant.bankName || 'your settlement account'} ··${bankLast4}`
+  // e.g. ₹10,000 withdrawal: fee (5%) ₹500, GST (18% on ₹500) ₹90, total deductions ₹590, ₹9,410 to the bank
+  const claimBreakdown = (
+    <div className="rounded-lg border border-slate-200 bg-white p-3 text-[13px] text-slate-600">
+      <div className="mb-1 font-semibold text-slate-800">{rupees(withdrawValue)} withdrawal:</div>
+      <div className="flex justify-between gap-3">
+        <span>Withdrawal fee ({withdrawalFeePercent}%)</span>
+        <span>{rupees(withdrawFee)}</span>
+      </div>
+      {withdrawalGstPercent > 0 && (
+        <div className="flex justify-between gap-3">
+          <span>
+            GST ({withdrawalGstPercent}% on {rupees(withdrawFee)})
+          </span>
+          <span>{rupees(withdrawGst)}</span>
+        </div>
+      )}
+      <div className="mt-1 flex justify-between gap-3 border-t border-slate-100 pt-1 font-semibold text-slate-800">
+        <span>Total deductions</span>
+        <span>{rupees(withdrawDeductions)}</span>
+      </div>
+      <div className="flex justify-between gap-3 font-semibold text-green-700">
+        <span>You receive</span>
+        <span>{rupees(withdrawNet)}</span>
+      </div>
+    </div>
+  )
 
   function handleLogout() {
     signOutMerchant()
@@ -456,8 +490,8 @@ export default function MerchantDashboard() {
     }
   }
 
-  // Submits a reimbursement claim: the server reserves the credits and ALEOS settles it later from Payouts
-  async function handleWithdraw(e) {
+  // First click shows the fee / GST breakdown to confirm; the claim is sent only from there
+  function handleWithdraw(e) {
     e.preventDefault()
     setWithdrawError('')
     setWithdrawn(null)
@@ -468,6 +502,12 @@ export default function MerchantDashboard() {
       )
       return
     }
+    setConfirmingClaim(true)
+  }
+
+  // Submits a reimbursement claim: the server reserves the credits and ALEOS settles it later from Payouts
+  async function submitClaim() {
+    setConfirmingClaim(false)
     setWithdrawing(true)
     try {
       const res = await api('/merchants/me/wallet/withdraw', {
@@ -483,6 +523,7 @@ export default function MerchantDashboard() {
         dailyWithdrawalLimit: res.dailyLimit ?? d.dailyWithdrawalLimit,
         minClaim: res.minClaim ?? d.minClaim,
         withdrawalFeePercent: res.feePercent ?? d.withdrawalFeePercent,
+        withdrawalGstPercent: res.gstPercent ?? d.withdrawalGstPercent,
       }))
       setWithdrawn(res.withdrawal)
       setWithdrawAmount('')
@@ -870,13 +911,16 @@ export default function MerchantDashboard() {
               <Icon name="checkCircle" className={inlineIconClass} />
               Claim request submitted for {pts(withdrawn.points)} · {rupees(withdrawn.amount)} to{' '}
               {withdrawn.bankName || 'your settlement account'} ··{withdrawn.accountLast4}
-              {withdrawn.fee > 0 && ` (after ${rupees(withdrawn.fee)} deduction)`}. It’s pending approval — these
+              {withdrawn.fee > 0 &&
+                ` (after ${rupees(withdrawn.fee)} deduction${withdrawn.gst > 0 ? ` + ${rupees(withdrawn.gst)} GST` : ''})`}
+              . It’s pending approval — these
               credits are reserved until then, and we’ll email you once it’s settled.
             </div>
           )}
           <label className={labelClass}>
             Claim Marketing Reimbursement (1 pt = ₹1
-            {withdrawalFeePercent > 0 ? `, ${withdrawalFeePercent}% deduction` : ''})
+            {withdrawalFeePercent > 0 ? `, ${withdrawalFeePercent}% deduction` : ''}
+            {withdrawalFeePercent > 0 && withdrawalGstPercent > 0 ? ` + ${withdrawalGstPercent}% GST on it` : ''})
           </label>
           <div className="flex flex-wrap items-stretch gap-2 sm:flex-nowrap">
             <input
@@ -892,7 +936,10 @@ export default function MerchantDashboard() {
               }
               value={withdrawAmount}
               disabled={!bankLast4 || !canClaim}
-              onChange={(e) => setWithdrawAmount(e.target.value)}
+              onChange={(e) => {
+                setWithdrawAmount(e.target.value)
+                setConfirmingClaim(false)
+              }}
               className={`${inputClass.replace('mb-4 ', '')} min-w-0 flex-1`}
             />
             <button
@@ -911,19 +958,48 @@ export default function MerchantDashboard() {
               {withdrawing ? 'Submitting…' : 'Submit Claim'}
             </button>
           </div>
+          {bankLast4 && withdrawValid && withdrawFee > 0 && <div className="mt-2">{claimBreakdown}</div>}
           <div className="mt-1.5 text-xs text-brand-navy/70">
             {!bankLast4
               ? 'No settlement account on file — contact support to add your business account details.'
               : withdrawValid
-                ? withdrawFee > 0
-                  ? `${rupees(withdrawValue)} − ${rupees(withdrawFee)} deduction (${withdrawalFeePercent}%) = ${rupees(withdrawNet)} to ${merchant.bankName || 'your settlement account'} ··${bankLast4} once approved.`
-                  : `${rupees(withdrawValue)} to ${merchant.bankName || 'your settlement account'} ··${bankLast4} once approved.`
+                ? `${rupees(withdrawNet)} to ${settlementAccount} once approved.`
                 : claimBlockedReason ||
-                  `Claims are reviewed by ALEOS and settled to ${merchant.bankName || 'your settlement account'} ··${bankLast4}. The credits are reserved until then.`}{' '}
+                  `Claims are reviewed by ALEOS and settled to ${settlementAccount}. The credits are reserved until then.`}{' '}
             Minimum claim {minClaim.toLocaleString('en-IN')} pts · Today: {withdrawnToday.toLocaleString('en-IN')} /{' '}
             {dailyWithdrawalLimit.toLocaleString('en-IN')} pts claimed.
           </div>
         </form>
+
+        {/* Confirm the claim: shows exactly what will be deducted and what reaches the bank */}
+        {confirmingClaim && withdrawValid && (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-claim-title"
+            onClick={() => setConfirmingClaim(false)}
+          >
+            <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+              <h3 id="confirm-claim-title" className="mt-0 mb-1 text-lg font-semibold text-brand-navy">
+                Confirm your claim
+              </h3>
+              <p className="mt-0 mb-3 text-[13px] text-slate-500">
+                Please check the deductions before submitting. ALEOS will review it and send the amount to{' '}
+                {settlementAccount}.
+              </p>
+              {claimBreakdown}
+              <div className="mt-4 flex justify-end gap-2">
+                <button type="button" className={btnSecondary} onClick={() => setConfirmingClaim(false)}>
+                  Cancel
+                </button>
+                <button type="button" className={btnPrimary} disabled={withdrawing} onClick={submitClaim}>
+                  Confirm &amp; Submit
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className={panelClass}>
