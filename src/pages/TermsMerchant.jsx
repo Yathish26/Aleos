@@ -62,8 +62,8 @@ const sections = [
         'To support active merchant customer engagement and loyalty campaigns, a Merchant may submit their first Settle Promotional Rebate / Claim Marketing Reimbursement request for unutilized Available Promotional Credits only after completing three (3) months (90 days) from the date of their initial credit top-up on the ALEOS web application.',
       ],
       [
-        'Minimum Threshold & Maximum Settlement Limit (₹10,000 to ₹15,000)',
-        'After completing the initial 3-month period, Claim Marketing Reimbursement requests are accepted only when the Available Promotional Credits balance is above ₹10,000 (Rupees Ten Thousand), subject to a maximum settlement cap of ₹15,000 (Rupees Fifteen Thousand) per settlement window/day per registered business account. Balances of ₹10,000 or below must be utilized toward active promotional campaigns on the web application.',
+        'Minimum Settlement Threshold (₹10,000)',
+        'After completing the initial 3-month period, Claim Marketing Reimbursement requests are accepted only when the Available Promotional Credits balance is above ₹10,000 (Rupees Ten Thousand). Balances of ₹10,000 or below must be utilized toward active promotional campaigns on the web application.',
       ],
       [
         'Platform Settlement & Audit Fee (5% + GST)',
@@ -71,7 +71,7 @@ const sections = [
       ],
       [
         'Strict Request Window, Settlement Schedule & Source-Account Rule',
-        'Eligible Claim Marketing Reimbursement requests are accepted only on Monday, Wednesday, and Friday between 10:00 AM and 6:00 PM IST on the web application. The reimbursement request facility remains closed outside these designated days and hours, and no reimbursements are processed on other days. Requests submitted within an active window are reconciled and disbursed on the same working day or the next working day via NEFT/IMPS (excluding bank holidays), strictly back to the same KYC-verified business bank account registered by the Merchant.',
+        'Eligible Claim Marketing Reimbursement requests can be submitted on the web application on any working day during standard business hours (10:00 AM – 6:00 PM IST). Requests are reconciled and disbursed within three (3) working days via NEFT/IMPS (excluding bank holidays), strictly back to the same KYC-verified business bank account registered by the Merchant.',
       ],
     ],
   },
@@ -94,8 +94,8 @@ const sections = [
     ],
     after: [
       [
-        'Scheduled Settlement Windows & ₹15,000 Disbursement Cap',
-        "Requests via Settle Promotional Rebate / Claim Marketing Reimbursement can be initiated only during the Monday, Wednesday, and Friday (10:00 AM – 6:00 PM IST) window and remain closed at all other times. Approved net reimbursement amounts (for requests above ₹10,000 and capped at ₹15,000 per settlement day, after deducting the 5% + GST Platform Settlement & Audit Fee) are disbursed to the Merchant's KYC-verified business bank account on the 3 working day via NEFT/IMPS (excluding bank holidays). Any remaining eligible balance above ₹15,000 may be claimed in subsequent scheduled windows.",
+        'Settlement Timing & Disbursement',
+        "Requests via Settle Promotional Rebate / Claim Marketing Reimbursement can be initiated on any working day during standard business hours (10:00 AM – 6:00 PM IST). Approved net reimbursement amounts (for requests above ₹10,000, after deducting the 5% + GST Platform Settlement & Audit Fee) are disbursed to the Merchant's KYC-verified business bank account within three (3) working days via NEFT/IMPS (excluding bank holidays).",
       ],
       [
         'Real-Time Ledger Transparency',
