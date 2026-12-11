@@ -214,9 +214,9 @@ export default function MerchantDashboard() {
   // e.g. ₹10,000 withdrawal: fee (5%) ₹500, GST (18% on ₹500) ₹90, total deductions ₹590, ₹9,410 to the bank
   const claimBreakdown = (
     <div className="rounded-lg border border-slate-200 bg-white p-3 text-[13px] text-slate-600">
-      <div className="mb-1 font-semibold text-slate-800">{rupees(withdrawValue)} withdrawal:</div>
+      <div className="mb-1 font-semibold text-slate-800">{rupees(withdrawValue)} reimbursement:</div>
       <div className="flex justify-between gap-3">
-        <span>Withdrawal fee ({withdrawalFeePercent}%)</span>
+        <span>Platform Settlement fee ({withdrawalFeePercent}%)</span>
         <span>{rupees(withdrawFee)}</span>
       </div>
       {withdrawalGstPercent > 0 && (
