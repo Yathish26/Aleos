@@ -61,7 +61,10 @@ export default function About() {
             </a>
             ) is owned and operated by <strong className="text-brand-navy">Riddhi Sree Agencies</strong>.
           </p>
-          <p className="m-0">Riddhi Sree Agencies is the legal business entity behind the Aleos brand.</p>
+          <p className="m-0">
+            Legal business name: <strong className="text-brand-navy">BHAGYASHREE</strong> (trading as Riddhi Sree
+            Agencies), the legal business entity behind the Aleos brand.
+          </p>
         </div>
       </section>
 

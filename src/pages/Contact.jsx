@@ -4,7 +4,8 @@ import Layout from '../components/Layout'
 
 // Who runs ALEOS and how to reach them
 const details = [
-  { label: 'Business name', value: 'Riddhi Sree Agencies' },
+  { label: 'Legal business name', value: 'BHAGYASHREE' },
+  { label: 'Trade name', value: 'Riddhi Sree Agencies' },
   {
     label: 'Website',
     value: (
