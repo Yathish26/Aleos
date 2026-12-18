@@ -71,6 +71,11 @@ export default function MemberDashboard() {
   // Name typed in the one-time "add your name" box (members a merchant added by email start with no name)
   const [nameDraft, setNameDraft] = useState(null)
   const [savingName, setSavingName] = useState(false)
+  // "Edit Profile" form: null while closed, otherwise { mobile, address, pincode } being typed
+  const [profileDraft, setProfileDraft] = useState(null)
+  const [savingProfile, setSavingProfile] = useState(false)
+  const [profileError, setProfileError] = useState('')
+  const [profileSaved, setProfileSaved] = useState(false)
 
   // Points ledger pages come from the member's own passbook endpoint
   const loadLedgerPage = useCallback(
@@ -155,6 +160,36 @@ Start today in 2 minutes: ${merchantLink}`
     }
   }
 
+  function openProfileEditor() {
+    setProfileError('')
+    setProfileSaved(false)
+    setProfileDraft({ mobile: member.mobile || '', address: member.address || '', pincode: member.pincode || '' })
+  }
+
+  async function saveProfile(e) {
+    e.preventDefault()
+    setProfileError('')
+    const mobile = profileDraft.mobile.trim()
+    const address = profileDraft.address.trim()
+    const pincode = profileDraft.pincode.trim()
+    if (!/^\d{10}$/.test(mobile)) return setProfileError('Please enter a valid 10-digit mobile number.')
+    if (!address) return setProfileError('Please enter your address.')
+    if (!/^\d{6}$/.test(pincode)) return setProfileError('Please enter a valid 6-digit pincode.')
+    setSavingProfile(true)
+    try {
+      const res = await api('/members/me', { method: 'PATCH', token: memberToken, body: { mobile, address, pincode } })
+      setData((d) => ({ ...d, member: res.member }))
+      setProfileDraft(null)
+      setProfileSaved(true)
+      setTimeout(() => setProfileSaved(false), 3000)
+    } catch (err) {
+      if (err.status === 401) signOutMember()
+      else setProfileError(err.message)
+    } finally {
+      setSavingProfile(false)
+    }
+  }
+
   async function copyText(text, which) {
     try {
       await navigator.clipboard.writeText(text)
@@ -177,12 +212,83 @@ Start today in 2 minutes: ${merchantLink}`
             {member.mobile && ` · +91 ${member.mobile}`}
           </div>
         </div>
-        <button className={`${btnSecondary} px-3 py-1.5 text-xs`} onClick={handleLogout}>
-          Logout
-        </button>
+        <div className="flex shrink-0 gap-2">
+          {!profileDraft && (
+            <button className={`${btnSecondary} px-3 py-1.5 text-xs`} onClick={openProfileEditor}>
+              <Icon name="user" className="mr-1 h-3.5 w-3.5" />
+              Edit Profile
+            </button>
+          )}
+          <button className={`${btnSecondary} px-3 py-1.5 text-xs`} onClick={handleLogout}>
+            Logout
+          </button>
+        </div>
       </div>
 
       {error && <div className={errorBoxClass}>{error}</div>}
+
+      {profileSaved && (
+        <div className="mb-4 flex items-center gap-1.5 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700">
+          <Icon name="checkCircle" className="h-4 w-4" />
+          Profile updated
+        </div>
+      )}
+
+      {profileDraft && (
+        <form onSubmit={saveProfile} className="mb-5 rounded-xl border border-brand-blue/30 bg-brand-light p-4">
+          <PanelTitle icon="user">Edit Profile</PanelTitle>
+          {profileError && <div className={errorBoxClass}>{profileError}</div>}
+
+          <label className={labelClass}>Email</label>
+          <input type="email" value={member.email} disabled className={`${inputClass} cursor-not-allowed opacity-60`} />
+
+          <label className={labelClass}>Mobile number</label>
+          <div className="mb-4 flex items-stretch gap-2">
+            <span className="flex items-center rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-500">
+              +91
+            </span>
+            <input
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="10-digit mobile number"
+              value={profileDraft.mobile}
+              onChange={(e) => setProfileDraft((p) => ({ ...p, mobile: e.target.value.replace(/\D/g, '') }))}
+              className={`${inputClass.replace('mb-4 ', '')} min-w-0 flex-1`}
+            />
+          </div>
+
+          <label className={labelClass}>Address</label>
+          <textarea
+            rows={2}
+            placeholder="House / street / area, city"
+            value={profileDraft.address}
+            onChange={(e) => setProfileDraft((p) => ({ ...p, address: e.target.value }))}
+            className={`${inputClass} resize-y`}
+          />
+
+          <label className={labelClass}>Pincode</label>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            placeholder="6-digit pincode"
+            value={profileDraft.pincode}
+            onChange={(e) => setProfileDraft((p) => ({ ...p, pincode: e.target.value.replace(/\D/g, '') }))}
+            className={inputClass}
+          />
+
+          <p className="mt-0 mb-3 text-xs text-slate-500">Your email and name can't be changed here.</p>
+          <div className="flex gap-2">
+            <button type="submit" className={btnPrimary} disabled={savingProfile}>
+              {savingProfile ? 'Saving…' : 'Save Changes'}
+            </button>
+            <button type="button" className={btnSecondary} onClick={() => setProfileDraft(null)} disabled={savingProfile}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
 
       {/* Only shown until a name is set — after that it can't be changed */}
       {!member.name && (

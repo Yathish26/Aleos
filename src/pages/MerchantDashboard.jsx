@@ -48,14 +48,14 @@ export default function MerchantDashboard() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
 
-  const [customerEmail, setCustomerEmail] = useState('')
+  const [customerMobile, setCustomerMobile] = useState('')
   const [amount, setAmount] = useState('')
   const [issuing, setIssuing] = useState(false)
   const [issueError, setIssueError] = useState('')
   const [issued, setIssued] = useState(null)
-  // Set when the email isn't registered yet and a code was emailed to the customer: { message }
-  const [customerOtpSent, setCustomerOtpSent] = useState(null)
-  const [customerOtp, setCustomerOtp] = useState('')
+  // True once the server says this number isn't a member yet — then their email is asked for too
+  const [needsEmail, setNeedsEmail] = useState(false)
+  const [customerEmail, setCustomerEmail] = useState('')
   // Editing the merchant's main discount %; null = not editing
   const [discountDraft, setDiscountDraft] = useState(null)
   const [savingDiscount, setSavingDiscount] = useState(false)
@@ -85,9 +85,9 @@ export default function MerchantDashboard() {
   // 'code' | 'link' while the "Copied ✓" label shows
   const [copied, setCopied] = useState(null)
 
-  // Use member points: look the member up by email, then redeem with the code they're emailed
-  const [redeemEmail, setRedeemEmail] = useState('')
-  const [redeemCustomer, setRedeemCustomer] = useState(null) // { name, email, totalPoints }
+  // Use member points: look the member up by mobile number, then redeem with the code they're emailed
+  const [redeemMobile, setRedeemMobile] = useState('')
+  const [redeemCustomer, setRedeemCustomer] = useState(null) // { name, email, mobile, totalPoints }
   const [lookingUp, setLookingUp] = useState(false)
   const [redeemAmount, setRedeemAmount] = useState('')
   const [redeemOtpSent, setRedeemOtpSent] = useState(null) // { message }
@@ -243,26 +243,25 @@ export default function MerchantDashboard() {
     navigate('/')
   }
 
-  // Changing the customer or the bill means any code already sent no longer applies
-  function resetCustomerOtp() {
-    setCustomerOtpSent(null)
-    setCustomerOtp('')
+  // A different number may be an existing member, so stop asking for an email until the server says otherwise
+  function resetNewCustomer() {
+    setNeedsEmail(false)
+    setCustomerEmail('')
   }
 
-  // withOtp = false sends (or re-sends) the code for a new customer instead of submitting it
-  async function issuePoints({ withOtp }) {
+  async function issuePoints() {
     setIssueError('')
     setIssued(null)
-    if (!/^\S+@\S+\.\S+$/.test(customerEmail.trim())) {
-      setIssueError('Please enter the customer’s email address.')
+    if (!/^\d{10}$/.test(customerMobile.trim())) {
+      setIssueError('Please enter the customer’s 10-digit mobile number.')
       return
     }
     if (!(Number(amount) > 0)) {
       setIssueError('Please enter the purchase amount.')
       return
     }
-    if (withOtp && customerOtp.length !== 6) {
-      setIssueError('Please enter the 6-digit code the customer received.')
+    if (needsEmail && !/^\S+@\S+\.\S+$/.test(customerEmail.trim())) {
+      setIssueError('Please enter the new customer’s email address.')
       return
     }
     setIssuing(true)
@@ -271,15 +270,14 @@ export default function MerchantDashboard() {
         method: 'POST',
         token: merchantToken,
         body: {
-          email: customerEmail.trim(),
+          mobile: customerMobile.trim(),
           purchaseAmount: Number(amount),
-          ...(withOtp && { otp: customerOtp }),
+          ...(needsEmail && { email: customerEmail.trim() }),
         },
       })
-      if (res.otpRequired) {
-        // New customer — they've been emailed a code to read out to the merchant
-        setCustomerOtpSent({ message: res.otp ? `${res.message}. Dev code: ${res.otp}` : res.message })
-        setCustomerOtp('')
+      if (res.emailRequired) {
+        // New customer — their email is needed to create the account; no code, the points go in on the next submit
+        setNeedsEmail(true)
         return
       }
       setData((d) => ({
@@ -291,9 +289,9 @@ export default function MerchantDashboard() {
       }))
       setIssued({ ...res.transaction, newMember: res.newMember })
       reloadPassbook()
-      setCustomerEmail('')
+      setCustomerMobile('')
       setAmount('')
-      resetCustomerOtp()
+      resetNewCustomer()
     } catch (err) {
       if (err.status === 401) signOutMerchant()
       else setIssueError(err.message)
@@ -304,7 +302,7 @@ export default function MerchantDashboard() {
 
   function handleIssue(e) {
     e.preventDefault()
-    issuePoints({ withOtp: Boolean(customerOtpSent) })
+    issuePoints()
   }
 
   function closePasswordForm() {
@@ -427,13 +425,13 @@ export default function MerchantDashboard() {
     setRedeemCustomer(null)
     setRedeemOtpSent(null)
     setRedeemOtp('')
-    if (!/^\S+@\S+\.\S+$/.test(redeemEmail.trim())) {
-      setRedeemError('Please enter the member’s email address.')
+    if (!/^\d{10}$/.test(redeemMobile.trim())) {
+      setRedeemError('Please enter the member’s 10-digit mobile number.')
       return
     }
     setLookingUp(true)
     try {
-      const res = await api(`/merchants/me/customers?email=${encodeURIComponent(redeemEmail.trim())}`, {
+      const res = await api(`/merchants/me/customers?mobile=${encodeURIComponent(redeemMobile.trim())}`, {
         token: merchantToken,
       })
       setRedeemCustomer(res.customer)
@@ -478,7 +476,7 @@ export default function MerchantDashboard() {
       setRedeemed(res.redemption)
       reloadPassbook()
       setRedeemCustomer(null)
-      setRedeemEmail('')
+      setRedeemMobile('')
       setRedeemAmount('')
       setRedeemOtpSent(null)
       setRedeemOtp('')
@@ -601,9 +599,9 @@ export default function MerchantDashboard() {
       <div className={panelClass}>
         <PanelTitle icon="gift">Give Reward Points</PanelTitle>
         <p className="mb-3 text-[13px] text-slate-500">
-          Enter the customer’s email and the bill amount. Your discount % of the bill is issued from your
-          promotional credits as reward points. The customer gets an email about it. If they aren’t an ALEOS member yet, they get a
-          code by email — enter it here and their account is created for them.
+          Enter the customer’s mobile number and the bill amount. Your discount % of the bill is issued from your
+          promotional credits as reward points. The customer gets a WhatsApp message and an email about it. If they
+          aren’t an ALEOS member yet, add their email and their account is created for them.
         </p>
 
         {issueError && <div className={errorBoxClass}>{issueError}</div>}
@@ -613,7 +611,8 @@ export default function MerchantDashboard() {
             {/* Only the customer is named — how the points are shared isn't shown here */}
             {pts(issued.totalPoints ?? issued.pointsEarned)} given on{' '}
             {issued.member?.name || issued.member?.email || 'the customer'}’s bill
-            {issued.newMember && ' (new member account created — counted as your referral)'}. They’ve been emailed.
+            {issued.newMember && ' (new member account created — counted as your referral)'}. They’ve been notified
+            on WhatsApp and email.
             Promotional credits remaining: {pts(issued.walletBalanceAfter ?? walletBalance)}.
           </div>
         )}
@@ -627,18 +626,25 @@ export default function MerchantDashboard() {
         <form onSubmit={handleIssue}>
           <div className="grid gap-x-4 sm:grid-cols-2">
             <div>
-              <label className={labelClass}>Customer Email</label>
-              <input
-                type="email"
-                placeholder="Email"
-                required
-                value={customerEmail}
-                onChange={(e) => {
-                  setCustomerEmail(e.target.value)
-                  resetCustomerOtp()
-                }}
-                className={inputClass}
-              />
+              <label className={labelClass}>Customer Mobile Number</label>
+              <div className="mb-4 flex items-stretch gap-2">
+                <span className="flex items-center rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm text-slate-500">
+                  +91
+                </span>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={10}
+                  placeholder="10-digit mobile number"
+                  required
+                  value={customerMobile}
+                  onChange={(e) => {
+                    setCustomerMobile(e.target.value.replace(/\D/g, ''))
+                    resetNewCustomer()
+                  }}
+                  className={`${inputClass.replace('mb-4 ', '')} min-w-0 flex-1`}
+                />
+              </div>
             </div>
             <div>
               <label className={labelClass}>Purchase Amount (₹)</label>
@@ -650,10 +656,7 @@ export default function MerchantDashboard() {
                 placeholder="500"
                 required
                 value={amount}
-                onChange={(e) => {
-                  setAmount(e.target.value)
-                  resetCustomerOtp()
-                }}
+                onChange={(e) => setAmount(e.target.value)}
                 className={inputClass}
               />
             </div>
@@ -663,47 +666,34 @@ export default function MerchantDashboard() {
             <span className="font-bold text-slate-900">{mainDiscount}%</span>
           </div>
 
-          {customerOtpSent && (
+          {needsEmail && (
             <>
               <div className="mb-3 border-l-4 border-amber-500 bg-amber-50/60 py-2 pr-2 pl-3.5 text-[13px] leading-relaxed text-amber-900">
-                This email isn’t an ALEOS member yet. {customerOtpSent.message} — ask the customer for the code to
-                create their account and add the points.
+                +91 {customerMobile} isn’t an ALEOS member yet. Enter their email to create their account — please
+                check it with the customer, as they’ll log in with it.
               </div>
-              <label className={labelClass}>Customer’s 6-Digit Code</label>
+              <label className={labelClass}>New Customer’s Email</label>
               <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="off"
-                placeholder="6-digit code"
-                maxLength={6}
-                value={customerOtp}
-                onChange={(e) => setCustomerOtp(e.target.value.replace(/\D/g, ''))}
-                className={`${inputClass} mb-1.5`}
+                type="email"
+                placeholder="Email"
+                required
+                value={customerEmail}
+                onChange={(e) => setCustomerEmail(e.target.value)}
+                className={inputClass}
                 autoFocus
               />
-              <div className="mb-4 text-xs text-slate-500">
-                Didn’t get it?{' '}
-                <button
-                  type="button"
-                  className="font-semibold text-brand-blue disabled:text-slate-400"
-                  disabled={issuing}
-                  onClick={() => issuePoints({ withOtp: false })}
-                >
-                  Resend code
-                </button>
-              </div>
             </>
           )}
 
           <button
             type="submit"
             className={`${btnPrimary} w-full`}
-            disabled={issuing || notEnoughPoints || (customerOtpSent && customerOtp.length !== 6)}
+            disabled={issuing || notEnoughPoints || (needsEmail && !customerEmail.trim())}
           >
             {issuing
               ? 'Adding…'
-              : customerOtpSent
-                ? `Verify Code & Give ${pts(previewPoints)}`
+              : needsEmail
+                ? `Create Account & Give ${pts(previewPoints)}`
                 : previewPoints > 0
                   ? `Give ${pts(previewPoints)}`
                   : 'Give Points'}
@@ -715,8 +705,8 @@ export default function MerchantDashboard() {
         <PanelTitle icon="repeat">Apply Reward Points for Instant Discount</PanelTitle>
         <p className="mb-3 text-[13px] text-slate-500">
           When a member wants to apply their ALEOS Reward Points as an instant discount on their bill, enter their
-          email to see their points. They get a code by email to approve it, and the points they apply are added back
-          to your promotional credits.
+          mobile number to see their points. They get a code on WhatsApp and email to approve it, and the points they
+          apply are added back to your promotional credits.
         </p>
 
         {redeemError && <div className={errorBoxClass}>{redeemError}</div>}
@@ -730,14 +720,19 @@ export default function MerchantDashboard() {
         )}
 
         <form onSubmit={lookupRedeemCustomer}>
-          <label className={labelClass}>Member Email</label>
+          <label className={labelClass}>Member Mobile Number</label>
           <div className="mb-4 flex items-stretch gap-2">
+            <span className="flex items-center rounded-lg border border-slate-300 bg-slate-50 px-3 text-sm text-slate-500">
+              +91
+            </span>
             <input
-              type="email"
-              placeholder="Email"
-              value={redeemEmail}
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="10-digit mobile number"
+              value={redeemMobile}
               onChange={(e) => {
-                setRedeemEmail(e.target.value)
+                setRedeemMobile(e.target.value.replace(/\D/g, ''))
                 setRedeemCustomer(null)
                 setRedeemOtpSent(null)
                 setRedeemOtp('')
@@ -760,7 +755,10 @@ export default function MerchantDashboard() {
             <div className="mb-4 flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3.5 py-3">
               <div>
                 <div className="font-bold text-slate-900">{redeemCustomer.name || 'No name yet'}</div>
-                <div className="text-xs text-slate-500">{redeemCustomer.email}</div>
+                <div className="text-xs text-slate-500">
+                  {redeemCustomer.mobile && `+91 ${redeemCustomer.mobile} · `}
+                  {redeemCustomer.email}
+                </div>
               </div>
               <div className="text-right">
                 <div className="text-xs font-bold uppercase text-slate-500">Available</div>
