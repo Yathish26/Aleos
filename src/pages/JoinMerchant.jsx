@@ -3,7 +3,6 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { api, formatTimeIST } from '../api'
 import Icon, { categoryIconNames, inlineIconClass } from '../components/Icon'
 import Layout from '../components/Layout'
-import { INDIAN_BANK_GROUPS, INDIAN_BANKS } from '../indianBanks'
 import { INDIAN_STATES, INDIAN_UNION_TERRITORIES } from '../indianStates'
 import { checkPassword, PASSWORD_MIN } from '../passwordRules'
 import { payWithRazorpay } from '../razorpay'
@@ -25,7 +24,6 @@ const STEPS = [
   { label: 'Email', title: 'Verify your business email', text: 'We’ll send a 6-digit code to confirm it before you continue.' },
   { label: 'Business', title: 'Tell us about your business', text: 'Where your shop is and any licences you have.' },
   { label: 'Owner', title: 'Owner & contact details', text: 'Who runs the business and how we can reach you.' },
-  { label: 'Bank', title: 'Bank account', text: 'Where your withdrawals are paid.' },
   { label: 'Wallet', title: 'Wallet top-up & submit', text: 'Load points to give your customers, then send your application.' },
 ]
 
@@ -45,17 +43,11 @@ const emptyForm = {
   fssaiNumber: '',
   aadhaarNumber: '',
   panNumber: '',
-  bankName: '',
-  accountHolderName: '',
-  ifsc: '',
-  accountNumber: '',
 }
 
 // Fields that only take digits, or are always upper case
-const digitsOnly = ['mobile', 'accountNumber', 'fssaiNumber', 'aadhaarNumber', 'pincode']
-const upperCase = ['ifsc', 'panNumber']
-// "Other" in the Bank Name drop-down: the merchant types the name instead
-const OTHER_BANK = '__other__'
+const digitsOnly = ['mobile', 'fssaiNumber', 'aadhaarNumber', 'pincode']
+const upperCase = ['panNumber']
 // inputClass greys out read-only fields, and browsers count a <select> as read-only — drop that for the drop-down
 const selectClass = inputClass.replace(/read-only:\S+\s*/g, '')
 
@@ -130,7 +122,8 @@ export default function JoinMerchant() {
   const [fssaiCategories, setFssaiCategories] = useState([])
   const [loadError, setLoadError] = useState('')
   const [category, setCategory] = useState('')
-  // 0 = category, 1 = email, 2 = business, 3 = owner & contact, 4 = bank, 5 = wallet & submit
+  // 0 = category, 1 = email, 2 = business, 3 = owner & contact, 4 = wallet & submit.
+  // No bank step: bank details are added from the dashboard when the merchant first claims reimbursement.
   const [step, setStep] = useState(0)
   const [form, setForm] = useState(() => ({ ...emptyForm, email: (searchParams.get('email') || '').trim().toLowerCase() }))
   const [agreed, setAgreed] = useState(false)
@@ -157,10 +150,6 @@ export default function JoinMerchant() {
   const [draftError, setDraftError] = useState('')
   // "Welcome back" note after a saved sign-up was restored
   const [resumed, setResumed] = useState('')
-
-  // Picked "Other" in the Bank Name drop-down (a typed name that isn't in the list also counts)
-  const [otherBank, setOtherBank] = useState(false)
-  const bankChoice = otherBank || (form.bankName && !INDIAN_BANKS.includes(form.bankName)) ? OTHER_BANK : form.bankName
 
   const [payment, setPayment] = useState(null)
   const [paying, setPaying] = useState(false)
@@ -252,14 +241,6 @@ export default function JoinMerchant() {
       if (form.panNumber && !/^[A-Z]{5}\d{4}[A-Z]$/.test(form.panNumber.trim())) {
         return 'PAN must look like ABCDE1234F — or leave it empty.'
       }
-    }
-    if (n === 4) {
-      if (!form.bankName.trim()) {
-        return bankChoice === OTHER_BANK ? 'Please type your bank’s name.' : 'Please select your bank.'
-      }
-      if (!form.accountHolderName.trim()) return 'Please enter the account holder name.'
-      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(form.ifsc.trim())) return 'Please enter a valid 11-character IFSC code, e.g. SBIN0001234.'
-      if (!/^\d{9,18}$/.test(form.accountNumber)) return 'Account number must be 9 to 18 digits.'
     }
     return ''
   }
@@ -471,7 +452,7 @@ export default function JoinMerchant() {
     e.preventDefault()
     setError('')
     // Re-check every step in case something was changed after moving on
-    for (const n of [0, 1, 2, 3, 4]) {
+    for (const n of [0, 1, 2, 3]) {
       const problem = stepProblem(n)
       if (problem) {
         setStep(n)
@@ -878,89 +859,8 @@ export default function JoinMerchant() {
             </>
           )}
 
-          {/* ---------- Step 5: bank ---------- */}
+          {/* ---------- Step 5: wallet & submit ---------- */}
           {step === 4 && (
-            <>
-              <label className={labelClass}>Bank Name *</label>
-              <select
-                value={bankChoice}
-                onChange={(e) => {
-                  const value = e.target.value
-                  setOtherBank(value === OTHER_BANK)
-                  setForm((f) => ({ ...f, bankName: value === OTHER_BANK ? '' : value }))
-                }}
-                className={`${selectClass} cursor-pointer`}
-                autoFocus
-              >
-                <option value="" disabled>
-                  Select your bank
-                </option>
-                {INDIAN_BANK_GROUPS.map((group) => (
-                  <optgroup key={group.label} label={group.label}>
-                    {group.banks.map((bank) => (
-                      <option key={bank} value={bank}>
-                        {bank}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-                <option value={OTHER_BANK}>Other (regional rural / co-operative bank)</option>
-              </select>
-              {bankChoice === OTHER_BANK && (
-                <input
-                  type="text"
-                  placeholder="Type your bank’s name"
-                  value={form.bankName}
-                  onChange={update('bankName')}
-                  className={inputClass}
-                  autoFocus
-                />
-              )}
-
-              <label className={labelClass}>Account Holder Name *</label>
-              <input
-                type="text"
-                placeholder="As printed on your passbook / cheque"
-                value={form.accountHolderName}
-                onChange={update('accountHolderName')}
-                className={inputClass}
-              />
-
-              <div className="grid gap-x-4 sm:grid-cols-2">
-                <div>
-                  <label className={labelClass}>IFSC Code *</label>
-                  <input
-                    type="text"
-                    placeholder="SBIN0001234"
-                    maxLength={11}
-                    value={form.ifsc}
-                    onChange={update('ifsc')}
-                    className={`${inputClass} uppercase`}
-                  />
-                </div>
-                <div>
-                  <label className={labelClass}>Account Number *</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    placeholder="123456789012"
-                    maxLength={18}
-                    autoComplete="off"
-                    value={form.accountNumber}
-                    onChange={update('accountNumber')}
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-
-              <p className="mt-0 mb-0 text-xs text-slate-500">
-                Please double-check these details — your withdrawals are paid to this account.
-              </p>
-            </>
-          )}
-
-          {/* ---------- Step 6: wallet & submit ---------- */}
-          {step === 5 && (
             <>
               <label className={labelClass}>Choose Wallet Recharge *</label>
               <div role="radiogroup" className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
@@ -1052,10 +952,6 @@ export default function JoinMerchant() {
                 <ReviewRow label="Owner" value={form.ownerName} />
                 <ReviewRow label="Email" value={form.email} />
                 <ReviewRow label="Mobile" value={form.mobile && `+91 ${form.mobile}`} />
-                <ReviewRow
-                  label="Bank"
-                  value={form.accountNumber && `${form.bankName} ··${form.accountNumber.slice(-4)}`}
-                />
               </div>
 
               <div className="mb-5 rounded-xl border border-slate-200 p-4">

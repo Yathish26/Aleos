@@ -15,6 +15,7 @@ import {
   inputClass,
   labelClass,
 } from '../components/ui'
+import { INDIAN_BANK_GROUPS, INDIAN_BANKS } from '../indianBanks'
 import { formatAddress } from '../indianStates'
 import { checkPassword, PASSWORD_MIN } from '../passwordRules'
 import { payWithRazorpay } from '../razorpay'
@@ -41,6 +42,20 @@ const rupees = (n) => `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2
 const panelClass = 'mb-5 rounded-2xl border border-brand-blue/20 bg-brand-light/50 p-4 sm:p-5'
 
 const pts = (n) => `${n.toLocaleString('en-IN')} pts`
+
+// Bank account for reimbursement claims (not asked at sign-up). "Other" in the Bank Name drop-down = type the name.
+const OTHER_BANK = '__other__'
+const emptyBank = { bankName: '', accountHolderName: '', ifsc: '', accountNumber: '' }
+// inputClass greys out read-only fields, and browsers count a <select> as read-only — drop that for the drop-down
+const selectClass = inputClass.replace(/read-only:\S+\s*/g, '')
+// What's wrong with the bank form, or '' when it's fine (the server checks the same)
+function bankProblem(b, otherBank) {
+  if (!b.bankName.trim()) return otherBank ? 'Please type your bank’s name.' : 'Please select your bank.'
+  if (!b.accountHolderName.trim()) return 'Please enter the account holder name.'
+  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(b.ifsc.trim())) return 'Please enter a valid 11-character IFSC code, e.g. SBIN0001234.'
+  if (!/^\d{9,18}$/.test(b.accountNumber)) return 'Account number must be 9 to 18 digits.'
+  return ''
+}
 
 export default function MerchantDashboard() {
   const navigate = useNavigate()
@@ -102,6 +117,13 @@ export default function MerchantDashboard() {
   const [withdrawn, setWithdrawn] = useState(null)
   // Showing the fee / GST breakdown and waiting for the merchant to confirm the claim
   const [confirmingClaim, setConfirmingClaim] = useState(false)
+
+  // Bank account for claims: null = not editing, else the form's values
+  const [bankDraft, setBankDraft] = useState(null)
+  const [otherBank, setOtherBank] = useState(false)
+  const [bankSaving, setBankSaving] = useState(false)
+  const [bankError, setBankError] = useState('')
+  const [bankSaved, setBankSaved] = useState(false)
 
   // Wallet passbook (every point in and out); bump passbookVersion to reload it after anything that moves points
   const [passbook, setPassbook] = useState(null)
@@ -485,6 +507,56 @@ export default function MerchantDashboard() {
       else setRedeemError(err.message)
     } finally {
       setRedeeming(false)
+    }
+  }
+
+  // Opens the bank form, filled with the account on file (if any)
+  function editBank() {
+    const current = {
+      bankName: merchant.bankName || '',
+      accountHolderName: merchant.accountHolderName || '',
+      ifsc: merchant.ifsc || '',
+      accountNumber: merchant.accountNumber || '',
+    }
+    setBankDraft(merchant.accountNumber ? current : { ...emptyBank, accountHolderName: merchant.ownerName || '' })
+    setOtherBank(Boolean(current.bankName) && !INDIAN_BANKS.includes(current.bankName))
+    setBankError('')
+    setBankSaved(false)
+  }
+
+  function updateBank(field) {
+    return (e) => {
+      let value = e.target.value
+      if (field === 'accountNumber') value = value.replace(/\D/g, '')
+      if (field === 'ifsc') value = value.toUpperCase().replace(/\s/g, '')
+      setBankDraft((b) => ({ ...b, [field]: value }))
+    }
+  }
+
+  async function saveBank(e) {
+    e.preventDefault()
+    setBankError('')
+    const problem = bankProblem(bankDraft, otherBank)
+    if (problem) {
+      setBankError(problem)
+      return
+    }
+    setBankSaving(true)
+    try {
+      const res = await api('/merchants/me/bank', {
+        method: 'PATCH',
+        token: merchantToken,
+        body: Object.fromEntries(Object.entries(bankDraft).map(([k, v]) => [k, v.trim()])),
+      })
+      setData((d) => ({ ...d, merchant: { ...d.merchant, ...res.merchant } }))
+      setBankDraft(null)
+      setBankSaved(true)
+      setWithdrawError('')
+    } catch (err) {
+      if (err.status === 401) signOutMerchant()
+      else setBankError(err.message)
+    } finally {
+      setBankSaving(false)
     }
   }
 
@@ -902,7 +974,124 @@ export default function MerchantDashboard() {
           </div>
         </form>
 
-        <form onSubmit={handleWithdraw} className="mt-4 border-t border-brand-blue/30 pt-4">
+        {/* Bank account for reimbursement claims — added here the first time, not at sign-up */}
+        <div className="mt-4 border-t border-brand-blue/30 pt-4">
+          {bankSaved && !bankDraft && (
+            <div className={infoBoxSuccessClass}>
+              <Icon name="checkCircle" className={inlineIconClass} />
+              Bank account saved. Your reimbursement claims will be paid to {settlementAccount}.
+            </div>
+          )}
+          {bankDraft ? (
+            <form onSubmit={saveBank} className="rounded-xl border border-slate-200 bg-white p-4">
+              <div className="mb-1 font-semibold text-slate-800">{bankLast4 ? 'Change bank account' : 'Add bank account'}</div>
+              <p className="mt-0 mb-3 text-xs text-slate-500">
+                Your marketing reimbursement claims are paid to this account. Please double-check the details.
+              </p>
+              {bankError && <div className={errorBoxClass}>{bankError}</div>}
+              <label className={labelClass}>Bank Name *</label>
+              <select
+                value={otherBank ? OTHER_BANK : bankDraft.bankName}
+                onChange={(e) => {
+                  const value = e.target.value
+                  setOtherBank(value === OTHER_BANK)
+                  setBankDraft((b) => ({ ...b, bankName: value === OTHER_BANK ? '' : value }))
+                }}
+                className={`${selectClass} cursor-pointer`}
+                autoFocus
+              >
+                <option value="" disabled>
+                  Select your bank
+                </option>
+                {INDIAN_BANK_GROUPS.map((group) => (
+                  <optgroup key={group.label} label={group.label}>
+                    {group.banks.map((bank) => (
+                      <option key={bank} value={bank}>
+                        {bank}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                <option value={OTHER_BANK}>Other (regional rural / co-operative bank)</option>
+              </select>
+              {otherBank && (
+                <input
+                  type="text"
+                  placeholder="Type your bank’s name"
+                  value={bankDraft.bankName}
+                  onChange={updateBank('bankName')}
+                  className={inputClass}
+                  autoFocus
+                />
+              )}
+
+              <label className={labelClass}>Account Holder Name *</label>
+              <input
+                type="text"
+                placeholder="As printed on your passbook / cheque"
+                value={bankDraft.accountHolderName}
+                onChange={updateBank('accountHolderName')}
+                className={inputClass}
+              />
+
+              <div className="grid gap-x-4 sm:grid-cols-2">
+                <div>
+                  <label className={labelClass}>IFSC Code *</label>
+                  <input
+                    type="text"
+                    placeholder="SBIN0001234"
+                    maxLength={11}
+                    value={bankDraft.ifsc}
+                    onChange={updateBank('ifsc')}
+                    className={`${inputClass} uppercase`}
+                  />
+                </div>
+                <div>
+                  <label className={labelClass}>Account Number *</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    placeholder="123456789012"
+                    maxLength={18}
+                    autoComplete="off"
+                    value={bankDraft.accountNumber}
+                    onChange={updateBank('accountNumber')}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button type="button" className={btnSecondary} onClick={() => setBankDraft(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className={btnPrimary} disabled={bankSaving}>
+                  {bankSaving ? 'Saving…' : 'Save Bank Account'}
+                </button>
+              </div>
+            </form>
+          ) : bankLast4 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[13px] text-brand-navy">
+              <span className="flex items-center gap-1.5">
+                <Icon name="bank" className="h-4 w-4" />
+                Claims are paid to <strong>{settlementAccount}</strong>
+              </span>
+              <button type="button" className="text-xs font-semibold text-brand-blue hover:underline" onClick={editBank}>
+                Change
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-[13px] text-amber-800">
+              <span>Add your bank account to claim marketing reimbursement.</span>
+              <button type="button" className={btnPrimary} onClick={editBank}>
+                <Icon name="bank" className="mr-1.5 h-4 w-4" />
+                Add Bank Account
+              </button>
+            </div>
+          )}
+        </div>
+
+        <form onSubmit={handleWithdraw} className="mt-4">
           {withdrawError && <div className={errorBoxClass}>{withdrawError}</div>}
           {withdrawn && (
             <div className={infoBoxSuccessClass}>
@@ -959,7 +1148,7 @@ export default function MerchantDashboard() {
           {bankLast4 && withdrawValid && withdrawFee > 0 && <div className="mt-2">{claimBreakdown}</div>}
           <div className="mt-1.5 text-xs text-brand-navy/70">
             {!bankLast4
-              ? 'No settlement account on file — contact support to add your business account details.'
+              ? 'Add your bank account above to start claiming.'
               : withdrawValid
                 ? `${rupees(withdrawNet)} to ${settlementAccount} once approved.`
                 : claimBlockedReason ||
