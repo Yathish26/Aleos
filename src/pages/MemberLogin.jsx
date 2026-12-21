@@ -13,7 +13,7 @@ export default function MemberLogin() {
   const { memberToken, signInMember } = useAuth()
 
   // 'email' = code sent to the inbox, 'mobile' = code sent on WhatsApp
-  const [method, setMethod] = useState('email')
+  const [method, setMethod] = useState('mobile')
   const [email, setEmail] = useState('')
   const [mobile, setMobile] = useState('')
   const [otp, setOtp] = useState('')
@@ -89,11 +89,11 @@ export default function MemberLogin() {
   return (
     <Layout>
       <h2 className="mt-0 mb-4 text-xl font-semibold text-slate-900">Member Login</h2>
-      {/* Log in with email or mobile — switching starts the code over */}
+      {/* Log in with mobile or email — switching starts the code over */}
       <div className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1" role="tablist">
         {[
-          { key: 'email', icon: 'mail', label: 'Email' },
           { key: 'mobile', icon: 'smartphone', label: 'Mobile Number' },
+          { key: 'email', icon: 'mail', label: 'Email' },
         ].map((m) => (
           <button
             key={m.key}
