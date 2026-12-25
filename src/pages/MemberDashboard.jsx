@@ -3,11 +3,13 @@ import { Navigate, useNavigate } from 'react-router-dom'
 import { api, formatDateDMY } from '../api'
 import Icon, { inlineIconClass } from '../components/Icon'
 import Layout from '../components/Layout'
+import MemberPassword from '../components/MemberPassword'
 import PanelTitle from '../components/PanelTitle'
 import PointsLedger from '../components/PointsLedger'
 import ShareButtons from '../components/ShareButtons'
 import { btnPrimary, btnSecondary, errorBoxClass, inputClass, labelClass } from '../components/ui'
 import { useAuth } from '../store/auth'
+import { rememberMemberHasPassword } from '../store/loginPreference'
 
 // Sample partner shops and the reward % each offers (illustration only, not real merchants)
 const sampleShops = [
@@ -71,11 +73,12 @@ export default function MemberDashboard() {
   // Name typed in the one-time "add your name" box (members a merchant added by email start with no name)
   const [nameDraft, setNameDraft] = useState(null)
   const [savingName, setSavingName] = useState(false)
-  // "Edit Profile" form: null while closed, otherwise { mobile, address, pincode } being typed
+  // "Edit Profile" form: null while closed, otherwise { address, pincode } being typed
   const [profileDraft, setProfileDraft] = useState(null)
   const [savingProfile, setSavingProfile] = useState(false)
   const [profileError, setProfileError] = useState('')
   const [profileSaved, setProfileSaved] = useState(false)
+  const [passwordSaved, setPasswordSaved] = useState(false)
 
   // Points ledger pages come from the member's own passbook endpoint
   const loadLedgerPage = useCallback(
@@ -96,6 +99,11 @@ export default function MemberDashboard() {
         else setError(err.message)
       })
   }, [memberToken, signOutMember])
+
+  // So the login page opens on "Use Password" next time if they have one (also right after they set it)
+  useEffect(() => {
+    if (data) rememberMemberHasPassword(data.member.hasPassword)
+  }, [data])
 
   if (!memberToken) return <Navigate to="/login" replace />
 
@@ -163,21 +171,19 @@ Start today in 2 minutes: ${merchantLink}`
   function openProfileEditor() {
     setProfileError('')
     setProfileSaved(false)
-    setProfileDraft({ mobile: member.mobile || '', address: member.address || '', pincode: member.pincode || '' })
+    setProfileDraft({ address: member.address || '', pincode: member.pincode || '' })
   }
 
   async function saveProfile(e) {
     e.preventDefault()
     setProfileError('')
-    const mobile = profileDraft.mobile.trim()
     const address = profileDraft.address.trim()
     const pincode = profileDraft.pincode.trim()
-    if (!/^\d{10}$/.test(mobile)) return setProfileError('Please enter a valid 10-digit mobile number.')
     if (!address) return setProfileError('Please enter your address.')
     if (!/^\d{6}$/.test(pincode)) return setProfileError('Please enter a valid 6-digit pincode.')
     setSavingProfile(true)
     try {
-      const res = await api('/members/me', { method: 'PATCH', token: memberToken, body: { mobile, address, pincode } })
+      const res = await api('/members/me', { method: 'PATCH', token: memberToken, body: { address, pincode } })
       setData((d) => ({ ...d, member: res.member }))
       setProfileDraft(null)
       setProfileSaved(true)
@@ -188,6 +194,12 @@ Start today in 2 minutes: ${merchantLink}`
     } finally {
       setSavingProfile(false)
     }
+  }
+
+  function handlePasswordSaved(updated) {
+    setData((d) => ({ ...d, member: updated }))
+    setPasswordSaved(true)
+    setTimeout(() => setPasswordSaved(false), 4000)
   }
 
   async function copyText(text, which) {
@@ -234,6 +246,18 @@ Start today in 2 minutes: ${merchantLink}`
         </div>
       )}
 
+      {passwordSaved && (
+        <div className="mb-4 flex items-center gap-1.5 rounded-xl bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-700">
+          <Icon name="checkCircle" className="h-4 w-4" />
+          Password saved. You can use it the next time you log in.
+        </div>
+      )}
+
+      {/* At the top until a password is set; after that it's changed from Edit Profile */}
+      {(!member.hasPassword || profileDraft) && (
+        <MemberPassword member={member} token={memberToken} onSaved={handlePasswordSaved} onExpired={signOutMember} />
+      )}
+
       {profileDraft && (
         <form onSubmit={saveProfile} className="mb-5 rounded-xl border border-brand-blue/30 bg-brand-light p-4">
           <PanelTitle icon="user">Edit Profile</PanelTitle>
@@ -241,22 +265,6 @@ Start today in 2 minutes: ${merchantLink}`
 
           <label className={labelClass}>Email</label>
           <input type="email" value={member.email} disabled className={`${inputClass} cursor-not-allowed opacity-60`} />
-
-          <label className={labelClass}>Mobile number</label>
-          <div className="mb-4 flex items-stretch gap-2">
-            <span className="flex items-center rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-500">
-              +91
-            </span>
-            <input
-              type="tel"
-              inputMode="numeric"
-              maxLength={10}
-              placeholder="10-digit mobile number"
-              value={profileDraft.mobile}
-              onChange={(e) => setProfileDraft((p) => ({ ...p, mobile: e.target.value.replace(/\D/g, '') }))}
-              className={`${inputClass.replace('mb-4 ', '')} min-w-0 flex-1`}
-            />
-          </div>
 
           <label className={labelClass}>Address</label>
           <textarea
@@ -278,7 +286,7 @@ Start today in 2 minutes: ${merchantLink}`
             className={inputClass}
           />
 
-          <p className="mt-0 mb-3 text-xs text-slate-500">Your email and name can't be changed here.</p>
+          <p className="mt-0 mb-3 text-xs text-slate-500">Your name, email and mobile number can't be changed here.</p>
           <div className="flex gap-2">
             <button type="submit" className={btnPrimary} disabled={savingProfile}>
               {savingProfile ? 'Saving…' : 'Save Changes'}
