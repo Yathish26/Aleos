@@ -45,6 +45,8 @@ export default function JoinMember() {
   const [sending, setSending] = useState(false)
   const [joining, setJoining] = useState(false)
   const [error, setError] = useState('')
+  // Email is optional: only an email that's typed in is verified and sent
+  const hasEmail = email.trim() !== ''
 
   // The mobile number is verified too, with a code sent on WhatsApp
   const [mobileOtp, setMobileOtp] = useState('')
@@ -125,8 +127,13 @@ export default function JoinMember() {
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
-    if (!otpSent) {
-      setError('Please verify your email first — click "Send OTP".')
+    // Email is optional — but one that's typed in must be verified
+    if (hasEmail && !otpSent) {
+      setError('Please verify your email — click "Send OTP" next to it, or leave the email empty.')
+      return
+    }
+    if (hasEmail && otp.length !== 6) {
+      setError('Please enter the 6-digit code we emailed you.')
       return
     }
     if (!/^\d{10}$/.test(mobile)) {
@@ -151,12 +158,11 @@ export default function JoinMember() {
         method: 'POST',
         body: {
           name: name.trim(),
-          email: email.trim(),
+          ...(hasEmail && { email: email.trim(), otp: otp.trim() }),
           mobile,
           address: address.trim(),
           pincode,
           referralCode: referralCode.trim() || DEFAULT_REFERRAL_CODE,
-          otp: otp.trim(),
           mobileOtp: mobileOtp.trim(),
         },
       })
@@ -173,7 +179,7 @@ export default function JoinMember() {
     <SplitPage
       eyebrow="Join as Member"
       title="Start Collecting Promotional Points"
-      description="Create your free account in a minute. You'll need your email, and a referral code if you have one."
+      description="Create your free account in a minute. You'll need your mobile number, and a referral code if you have one."
       points={memberPoints}
     >
       {refCode ? (
@@ -183,8 +189,8 @@ export default function JoinMember() {
         </div>
       ) : (
         <div className={infoBoxClass}>
-          <Icon name="mail" className={inlineIconClass} />
-          We'll send a 6-digit code to your email, and one on WhatsApp to your mobile, to confirm them.
+          <Icon name="smartphone" className={inlineIconClass} />
+          We'll send a 6-digit code on WhatsApp to confirm your mobile number. Adding an email is optional.
         </div>
       )}
 
@@ -201,12 +207,11 @@ export default function JoinMember() {
           className={inputClass}
         />
 
-        <label className={labelClass}>Email ID *</label>
+        <label className={labelClass}>Email ID (optional)</label>
         <div className="flex items-stretch gap-2">
           <input
             type="email"
             placeholder="Email"
-            required
             value={email}
             disabled={otpSent}
             onChange={(e) => setEmail(e.target.value)}
@@ -217,7 +222,12 @@ export default function JoinMember() {
               Change
             </button>
           ) : (
-            <button type="button" className={`${btnPrimary} whitespace-nowrap`} disabled={sending} onClick={sendOtp}>
+            <button
+              type="button"
+              className={`${btnPrimary} whitespace-nowrap`}
+              disabled={sending || !hasEmail}
+              onClick={sendOtp}
+            >
               {sending ? 'Sending…' : 'Send OTP'}
             </button>
           )}
@@ -367,7 +377,9 @@ export default function JoinMember() {
         <button
           type="submit"
           className={`${btnPrimary} mt-2 w-full py-3`}
-          disabled={!otpSent || otp.length !== 6 || !mobileOtpSent || mobileOtp.length !== 6 || !agreed || joining}
+          disabled={
+            (hasEmail && (!otpSent || otp.length !== 6)) || !mobileOtpSent || mobileOtp.length !== 6 || !agreed || joining
+          }
         >
           {joining ? 'Joining…' : 'Verify OTP & Join'}
         </button>
