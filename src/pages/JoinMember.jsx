@@ -46,12 +46,53 @@ export default function JoinMember() {
   const [joining, setJoining] = useState(false)
   const [error, setError] = useState('')
 
+  // The mobile number is verified too, with a code sent on WhatsApp
+  const [mobileOtp, setMobileOtp] = useState('')
+  const [mobileOtpSent, setMobileOtpSent] = useState(false)
+  const [mobileOtpMessage, setMobileOtpMessage] = useState('')
+  const [mobileResendIn, setMobileResendIn] = useState(0)
+  const [mobileSending, setMobileSending] = useState(false)
+
   // Countdown before "Resend OTP" is allowed again
   useEffect(() => {
     if (resendIn <= 0) return
     const timer = setTimeout(() => setResendIn((s) => s - 1), 1000)
     return () => clearTimeout(timer)
   }, [resendIn])
+
+  useEffect(() => {
+    if (mobileResendIn <= 0) return
+    const timer = setTimeout(() => setMobileResendIn((s) => s - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [mobileResendIn])
+
+  async function sendMobileOtp() {
+    setError('')
+    if (!/^\d{10}$/.test(mobile)) {
+      setError('Please enter a valid 10-digit mobile number.')
+      return
+    }
+    setMobileSending(true)
+    try {
+      const data = await api('/auth/otp/send', { method: 'POST', body: { mobile, purpose: 'join' } })
+      setMobileOtpSent(true)
+      setMobileOtp('')
+      setMobileResendIn(RESEND_SECONDS)
+      // In development without a WhatsApp key the server returns the code so it can be tested
+      setMobileOtpMessage(data.otp ? `${data.message}. Dev code: ${data.otp}` : `${data.message}. Check your WhatsApp.`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setMobileSending(false)
+    }
+  }
+
+  function changeMobile() {
+    setMobileOtpSent(false)
+    setMobileOtp('')
+    setMobileOtpMessage('')
+    setMobileResendIn(0)
+  }
 
   async function sendOtp() {
     setError('')
@@ -92,6 +133,14 @@ export default function JoinMember() {
       setError('Please enter a valid 10-digit mobile number.')
       return
     }
+    if (!mobileOtpSent) {
+      setError('Please verify your mobile number — click "Send OTP" next to it.')
+      return
+    }
+    if (mobileOtp.length !== 6) {
+      setError('Please enter the 6-digit code we sent you on WhatsApp.')
+      return
+    }
     if (!/^\d{6}$/.test(pincode)) {
       setError('Please enter a valid 6-digit pincode.')
       return
@@ -108,6 +157,7 @@ export default function JoinMember() {
           pincode,
           referralCode: referralCode.trim() || DEFAULT_REFERRAL_CODE,
           otp: otp.trim(),
+          mobileOtp: mobileOtp.trim(),
         },
       })
       signInMember(data.token)
@@ -134,7 +184,7 @@ export default function JoinMember() {
       ) : (
         <div className={infoBoxClass}>
           <Icon name="mail" className={inlineIconClass} />
-          We'll send a 6-digit code to your email to confirm it.
+          We'll send a 6-digit code to your email, and one on WhatsApp to your mobile, to confirm them.
         </div>
       )}
 
@@ -202,17 +252,66 @@ export default function JoinMember() {
           </>
         )}
 
-        <label className={labelClass}>Mobile Number *</label>
-        <input
-          type="tel"
-          inputMode="numeric"
-          placeholder="9876543210"
-          maxLength={10}
-          required
-          value={mobile}
-          onChange={(e) => setMobile(e.target.value.replace(/\D/g, ''))}
-          className={inputClass}
-        />
+        <label className={labelClass}>Mobile Number (WhatsApp) *</label>
+        <div className="flex items-stretch gap-2">
+          <input
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel-national"
+            placeholder="9876543210"
+            maxLength={10}
+            required
+            value={mobile}
+            disabled={mobileOtpSent}
+            onChange={(e) => setMobile(e.target.value.replace(/\D/g, ''))}
+            className={`${inputClass} mb-0`}
+          />
+          {mobileOtpSent ? (
+            <button type="button" className={`${btnSecondary} whitespace-nowrap`} onClick={changeMobile}>
+              Change
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`${btnPrimary} whitespace-nowrap`}
+              disabled={mobileSending}
+              onClick={sendMobileOtp}
+            >
+              {mobileSending ? 'Sending…' : 'Send OTP'}
+            </button>
+          )}
+        </div>
+        <div className="mt-1.5 mb-4 min-h-4 text-xs font-semibold text-brand-blue">
+          {mobileOtpMessage || (!mobileOtpSent && 'We’ll send a 6-digit code on WhatsApp to verify it.')}
+        </div>
+
+        {mobileOtpSent && (
+          <>
+            <label className={labelClass}>Enter 6-Digit WhatsApp OTP *</label>
+            <input
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="6-digit code"
+              maxLength={6}
+              required
+              value={mobileOtp}
+              onChange={(e) => setMobileOtp(e.target.value.replace(/\D/g, ''))}
+              className={`${inputClass} mb-1.5`}
+            />
+            <div className="mb-4 text-xs text-slate-500">
+              Didn't get it?{' '}
+              <button
+                type="button"
+                className="font-semibold text-brand-blue disabled:text-slate-400"
+                disabled={mobileResendIn > 0 || mobileSending}
+                onClick={sendMobileOtp}
+              >
+                {mobileResendIn > 0 ? `Resend in ${mobileResendIn}s` : 'Resend OTP'}
+              </button>
+            </div>
+          </>
+        )}
 
         <label className={labelClass}>Address *</label>
         <input
@@ -268,7 +367,7 @@ export default function JoinMember() {
         <button
           type="submit"
           className={`${btnPrimary} mt-2 w-full py-3`}
-          disabled={!otpSent || otp.length !== 6 || !agreed || joining}
+          disabled={!otpSent || otp.length !== 6 || !mobileOtpSent || mobileOtp.length !== 6 || !agreed || joining}
         >
           {joining ? 'Joining…' : 'Verify OTP & Join'}
         </button>

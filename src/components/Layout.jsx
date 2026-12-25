@@ -97,6 +97,11 @@ export default function Layout({ children, bare = false }) {
           className={`${containerClass} flex flex-col items-center justify-between gap-3 py-6 text-[13px] text-slate-500 sm:flex-row`}
         >
           <span className="flex flex-col items-center gap-0.5 text-center sm:items-start sm:text-left">
+            {/* Small logo with the trademark mark */}
+            <Link to="/" className="mb-1.5 flex items-start" aria-label="ALEOS home">
+              <img src="/title.png" alt="ALEOS" className="h-5 w-auto" />
+              <span className="ml-0.5 text-[9px] leading-none font-bold text-brand-navy">™</span>
+            </Link>
             <span>© {new Date().getFullYear()} BHAGYASHREE (Riddhi Sree Agencies). All rights reserved.</span>
             <span>Aleos is a brand owned and operated by Riddhi Sree Agencies. Legal business name: BHAGYASHREE.</span>
             {/* Set by hand in src/version.js */}
