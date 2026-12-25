@@ -207,7 +207,7 @@ export default function JoinMember() {
           className={inputClass}
         />
 
-        <label className={labelClass}>Email ID (optional)</label>
+        {/* <label className={labelClass}>Email ID (optional)</label>
         <div className="flex items-stretch gap-2">
           <input
             type="email"
@@ -260,7 +260,7 @@ export default function JoinMember() {
               </button>
             </div>
           </>
-        )}
+        )} */}
 
         <label className={labelClass}>Mobile Number (WhatsApp) *</label>
         <div className="flex items-stretch gap-2">
