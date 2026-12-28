@@ -2,12 +2,15 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { api, formatDate, formatTimeIST } from '../api'
 import AdminLegalPages from '../components/AdminLegalPages'
+import AdminMerchantDrafts from '../components/AdminMerchantDrafts'
 import AdminPayouts from '../components/AdminPayouts'
+import AdminRewardShops from '../components/AdminRewardShops'
 import Icon, { inlineIconClass } from '../components/Icon'
 import Pagination from '../components/Pagination'
 import PanelTitle from '../components/PanelTitle'
 import {
   badgePointsClass,
+  badgePostpaidClass,
   btnBase,
   btnDanger,
   btnSuccess,
@@ -25,7 +28,8 @@ const statusBadge = {
   rejected: 'bg-red-100 text-red-700',
 }
 
-const merchantFilters = ['approved', 'pending', 'rejected', 'all']
+// 'drafts' = sign-ups started but not submitted: a separate list (AdminMerchantDrafts), not a merchant status
+const merchantFilters = ['approved', 'pending', 'rejected', 'all', 'drafts']
 // Razorpay orders: 'created' on the server = Checkout opened but never paid
 const paymentFilters = [
   { value: 'all', label: 'All' },
@@ -94,16 +98,6 @@ export default function AdminDashboard() {
   const [memberPage, setMemberPage] = useState(1)
   const [memberPaging, setMemberPaging] = useState(null)
   const [loadingMembers, setLoadingMembers] = useState(false)
-  // Sales team: list (paged like the others) and the "add sales person" form
-  const [salesPersons, setSalesPersons] = useState([])
-  const [salesSearch, setSalesSearch] = useState('')
-  const [salesPage, setSalesPage] = useState(1)
-  const [salesPaging, setSalesPaging] = useState(null)
-  const [salesVersion, setSalesVersion] = useState(0) // bump to reload the current page
-  const [loadingSales, setLoadingSales] = useState(false)
-  const [salesForm, setSalesForm] = useState({ name: '', mobile: '' })
-  const [savingSales, setSavingSales] = useState(false)
-  const [salesAdded, setSalesAdded] = useState('')
   // Payments: Razorpay orders for sign-up payments and recharges, paged like the other lists
   const [paymentOrders, setPaymentOrders] = useState([])
   const [paymentFilter, setPaymentFilter] = useState('all')
@@ -167,7 +161,7 @@ export default function AdminDashboard() {
   }, [adminToken, adminApi])
 
   useEffect(() => {
-    if (!adminToken) return
+    if (!adminToken || merchantFilter === 'drafts') return
     let cancelled = false // ignore a slow answer for a page, filter or search the admin has already left
     // Small delay so we don't search on every keystroke
     const timer = setTimeout(() => {
@@ -215,33 +209,6 @@ export default function AdminDashboard() {
       clearTimeout(timer)
     }
   }, [adminToken, adminApi, search, memberPage])
-
-  useEffect(() => {
-    if (!adminToken || tab !== 'sales') return
-    let cancelled = false
-    // Small delay so we don't search on every keystroke
-    const timer = setTimeout(() => {
-      const query = salesSearch.trim() ? `&search=${encodeURIComponent(salesSearch.trim())}` : ''
-      setLoadingSales(true)
-      adminApi(`/admin/sales-persons?page=${salesPage}&limit=${PAGE_SIZE}${query}`)
-        .then((d) => {
-          if (cancelled) return
-          // The last person on a page was removed — step back to the page before
-          if (d.salesPersons.length === 0 && salesPage > 1) {
-            setSalesPage(salesPage - 1)
-            return
-          }
-          setSalesPersons(d.salesPersons)
-          setSalesPaging(d)
-        })
-        .catch((err) => !cancelled && setError(err.message))
-        .finally(() => !cancelled && setLoadingSales(false))
-    }, 300)
-    return () => {
-      cancelled = true
-      clearTimeout(timer)
-    }
-  }, [adminToken, adminApi, tab, salesSearch, salesPage, salesVersion])
 
   useEffect(() => {
     if (!adminToken || tab !== 'payments') return
@@ -402,50 +369,6 @@ export default function AdminDashboard() {
     }
   }
 
-  async function addSalesPerson(e) {
-    e.preventDefault()
-    setError('')
-    setSalesAdded('')
-    const name = salesForm.name.trim()
-    const mobile = salesForm.mobile.replace(/\D/g, '')
-    if (!name) {
-      setError('Enter the sales person’s name.')
-      return
-    }
-    if (!/^\d{10}$/.test(mobile)) {
-      setError('Mobile must be a 10-digit number.')
-      return
-    }
-    setSavingSales(true)
-    try {
-      const d = await adminApi('/admin/sales-persons', { method: 'POST', body: { name, mobile } })
-      setSalesForm({ name: '', mobile: '' })
-      setSalesAdded(d.salesPerson.name)
-      // Newest first, so show page 1 to see them
-      setSalesPage(1)
-      setSalesVersion((v) => v + 1)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setSavingSales(false)
-    }
-  }
-
-  async function removeSalesPerson(person) {
-    if (!window.confirm(`Remove ${person.name} (${person.mobile}) from the sales team?`)) return
-    setError('')
-    setSalesAdded('')
-    setBusyId(person._id)
-    try {
-      await adminApi(`/admin/sales-persons/${person._id}`, { method: 'DELETE' })
-      setSalesVersion((v) => v + 1)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusyId(null)
-    }
-  }
-
   function handleLogout() {
     signOutAdmin()
     navigate('/')
@@ -459,7 +382,6 @@ export default function AdminDashboard() {
     { id: 'payments', label: 'Payments', icon: 'creditCard' },
     { id: 'payouts', label: 'Payouts', icon: 'banknote', count: payoutCounts?.pending },
     { id: 'settings', label: 'Settings', icon: 'settings' },
-    { id: 'sales', label: 'Sales', icon: 'trending' },
   ]
 
   const tabClass = (active) =>
@@ -563,112 +485,139 @@ export default function AdminDashboard() {
                     {stats.pendingMerchants}
                   </span>
                 )}
+                {f === 'drafts' && stats?.draftMerchants > 0 && (
+                  <span className="flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-slate-500 px-1 text-[10px] leading-none font-bold text-white">
+                    {stats.draftMerchants}
+                  </span>
+                )}
               </button>
             ))}
           </div>
 
-          <div className={`overflow-x-auto transition-opacity ${loadingMerchants ? 'opacity-50' : ''}`}>
-            <table className="w-full border-collapse text-left text-[13px]">
-              <thead>
-                <tr>
-                  <th className={thClass}>Business</th>
-                  <th className={thClass}>Category</th>
-                  <th className={thClass}>Applied</th>
-                  <th className={`${thClass} text-right`}>Wallet Points</th>
-                  <th className={thClass}>Status</th>
-                  <th className={`${thClass} text-right`}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {merchants.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-2.5 py-5 text-center text-slate-500">
-                      {loadingMerchants
-                        ? 'Loading…'
-                        : merchantSearch.trim()
-                          ? `No ${merchantFilter === 'all' ? '' : `${merchantFilter} `}merchants match “${merchantSearch.trim()}”.`
-                          : `No ${merchantFilter === 'all' ? '' : merchantFilter} merchants.`}
-                    </td>
-                  </tr>
-                ) : (
-                  merchants.map((m) => (
-                    <tr key={m._id}>
-                      <td className={tdClass}>
-                        <span className="block font-bold text-slate-900">
-                          {m.businessName}
-                          {m.isMaster && (
-                            <span className="ml-1.5 rounded-md bg-brand-light px-1.5 py-0.5 text-[10px] font-bold uppercase text-brand-navy">
-                              Master
-                            </span>
-                          )}
-                        </span>
-                        {m.merchantId && (
-                          <span className="block font-mono text-xs font-bold tracking-wider text-brand-blue">
-                            {m.merchantId}
-                          </span>
-                        )}
-                        <span className="block text-xs text-slate-500">
-                          {m.ownerName}
-                          {m.city ? ` · ${m.city}` : ''}
-                        </span>
-                        <Link
-                          to={`/admin/merchants/${m._id}`}
-                          className="mt-1 inline-block text-xs font-semibold text-brand-blue hover:underline"
-                        >
-                          View Profile →
-                        </Link>
-                      </td>
-                      <td className={`${tdClass} text-slate-600`}>{m.category}</td>
-                      <td className={`${tdClass} text-slate-500 whitespace-nowrap`}>
-                        {formatDate(m.createdAt)}
-                        <span className="block text-xs">{formatTimeIST(m.createdAt)}</span>
-                      </td>
-                      <td className={`${tdClass} text-right whitespace-nowrap`}>
-                        <span className={badgePointsClass}>{(m.walletBalance ?? 0).toLocaleString('en-IN')} pts</span>
-                        <span className="mt-1 block text-xs text-slate-500">{m.discountPercent ?? 10}% discount</span>
-                      </td>
-                      <td className={tdClass}>
-                        <span className={`rounded-md px-2 py-1 text-xs font-bold capitalize ${statusBadge[m.status]}`}>
-                          {m.status}
-                        </span>
-                      </td>
-                      <td className={`${tdClass} text-right whitespace-nowrap`}>
-                        {m.isMaster && <span className="text-xs text-slate-400">Always approved</span>}
-                        {!m.isMaster && m.status !== 'approved' && (
-                          <button
-                            className={`${btnSuccess} px-2.5 py-1 text-xs`}
-                            disabled={busyId === m._id}
-                            onClick={() => setMerchantStatus(m, 'approved')}
-                          >
-                            Approve
-                          </button>
-                        )}
-                        {!m.isMaster && m.status !== 'rejected' && (
-                          <button
-                            className={`${btnBase} ml-1.5 bg-red-100 px-2.5 py-1 text-xs text-red-700`}
-                            disabled={busyId === m._id}
-                            onClick={() => setMerchantStatus(m, 'rejected')}
-                          >
-                            Reject
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {merchantPaging && (
-            <Pagination
-              label="Merchant list pages"
-              page={merchantPaging.page}
-              totalPages={merchantPaging.totalPages}
-              total={merchantPaging.total}
-              limit={merchantPaging.limit}
-              disabled={loadingMerchants}
-              onChange={setMerchantPage}
+          {merchantFilter === 'drafts' ? (
+            <AdminMerchantDrafts
+              adminApi={adminApi}
+              search={merchantSearch}
+              page={merchantPage}
+              onPageChange={setMerchantPage}
+              onDeleted={loadStats}
             />
+          ) : (
+            <>
+              <div className={`overflow-x-auto transition-opacity ${loadingMerchants ? 'opacity-50' : ''}`}>
+                <table className="w-full border-collapse text-left text-[13px]">
+                  <thead>
+                    <tr>
+                      <th className={thClass}>Business</th>
+                      <th className={thClass}>Category</th>
+                      <th className={thClass}>Applied</th>
+                      <th className={`${thClass} text-right`}>Wallet Points</th>
+                      <th className={thClass}>Status</th>
+                      <th className={`${thClass} text-right`}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {merchants.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="px-2.5 py-5 text-center text-slate-500">
+                          {loadingMerchants
+                            ? 'Loading…'
+                            : merchantSearch.trim()
+                              ? `No ${merchantFilter === 'all' ? '' : `${merchantFilter} `}merchants match “${merchantSearch.trim()}”.`
+                              : `No ${merchantFilter === 'all' ? '' : merchantFilter} merchants.`}
+                        </td>
+                      </tr>
+                    ) : (
+                      merchants.map((m) => (
+                        <tr key={m._id}>
+                          <td className={tdClass}>
+                            <span className="block font-bold text-slate-900">
+                              {m.businessName}
+                              {m.isMaster && (
+                                <span className="ml-1.5 rounded-md bg-brand-light px-1.5 py-0.5 text-[10px] font-bold uppercase text-brand-navy">
+                                  Master
+                                </span>
+                              )}
+                            </span>
+                            {m.merchantId && (
+                              <span className="block font-mono text-xs font-bold tracking-wider text-brand-blue">
+                                {m.merchantId}
+                              </span>
+                            )}
+                            <span className="block text-xs text-slate-500">
+                              {m.ownerName}
+                              {m.city ? ` · ${m.city}` : ''}
+                            </span>
+                            <Link
+                              to={`/admin/merchants/${m._id}`}
+                              className="mt-1 inline-block text-xs font-semibold text-brand-blue hover:underline"
+                            >
+                              View Profile →
+                            </Link>
+                          </td>
+                          <td className={`${tdClass} text-slate-600`}>{m.category}</td>
+                          <td className={`${tdClass} text-slate-500 whitespace-nowrap`}>
+                            {formatDate(m.createdAt)}
+                            <span className="block text-xs">{formatTimeIST(m.createdAt)}</span>
+                          </td>
+                          <td className={`${tdClass} text-right whitespace-nowrap`}>
+                            <span className={badgePointsClass}>{(m.walletBalance ?? 0).toLocaleString('en-IN')} pts</span>
+                            <span className="mt-1 block text-xs text-slate-500">{m.discountPercent ?? 10}% discount</span>
+                            {m.freePointsPending && (
+                              <span className="block text-xs font-semibold text-violet-700">
+                                +{m.freeSignupPoints.toLocaleString('en-IN')} on approval
+                              </span>
+                            )}
+                          </td>
+                          <td className={tdClass}>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className={`rounded-md px-2 py-1 text-xs font-bold capitalize ${statusBadge[m.status]}`}>
+                                {m.status}
+                              </span>
+                              {m.signupPlan === 'postpaid' && (
+                                <span className={badgePostpaidClass}>Postpaid</span>
+                              )}
+                            </div>
+                          </td>
+                          <td className={`${tdClass} text-right whitespace-nowrap`}>
+                            {m.isMaster && <span className="text-xs text-slate-400">Always approved</span>}
+                            {!m.isMaster && m.status !== 'approved' && (
+                              <button
+                                className={`${btnSuccess} px-2.5 py-1 text-xs`}
+                                disabled={busyId === m._id}
+                                onClick={() => setMerchantStatus(m, 'approved')}
+                              >
+                                Approve
+                              </button>
+                            )}
+                            {!m.isMaster && m.status !== 'rejected' && (
+                              <button
+                                className={`${btnBase} ml-1.5 bg-red-100 px-2.5 py-1 text-xs text-red-700`}
+                                disabled={busyId === m._id}
+                                onClick={() => setMerchantStatus(m, 'rejected')}
+                              >
+                                Reject
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              {merchantPaging && (
+                <Pagination
+                  label="Merchant list pages"
+                  page={merchantPaging.page}
+                  totalPages={merchantPaging.totalPages}
+                  total={merchantPaging.total}
+                  limit={merchantPaging.limit}
+                  disabled={loadingMerchants}
+                  onChange={setMerchantPage}
+                />
+              )}
+            </>
           )}
         </>
       ) : tab === 'members' ? (
@@ -932,118 +881,6 @@ export default function AdminDashboard() {
             />
           )}
         </>
-      ) : tab === 'sales' ? (
-        <>
-          <div className="mb-5 max-w-2xl rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <PanelTitle icon="users" className="mt-0 mb-1">
-              Add Sales Person
-            </PanelTitle>
-            <p className="mt-0 mb-3 text-[13px] text-slate-500">Register a member of the ALEOS sales team.</p>
-            {salesAdded && (
-              <div className={`${infoBoxAdminClass} mb-3`}>
-                <Icon name="checkCircle" className={inlineIconClass} />
-                {salesAdded} added to the sales team.
-              </div>
-            )}
-            <form onSubmit={addSalesPerson} className="flex flex-col gap-2 sm:flex-row sm:items-stretch">
-              <input
-                type="text"
-                placeholder="Full name"
-                maxLength={100}
-                value={salesForm.name}
-                onChange={(e) => setSalesForm((f) => ({ ...f, name: e.target.value }))}
-                className={`${inputClass.replace('mb-4 ', '')} min-w-0 flex-1`}
-              />
-              <input
-                type="tel"
-                inputMode="numeric"
-                placeholder="10-digit mobile"
-                maxLength={10}
-                value={salesForm.mobile}
-                onChange={(e) => setSalesForm((f) => ({ ...f, mobile: e.target.value.replace(/\D/g, '') }))}
-                className={`${inputClass.replace('mb-4 ', '')} min-w-0 sm:w-44`}
-              />
-              <button
-                type="submit"
-                className={`${btnBase} bg-brand-navy text-white whitespace-nowrap`}
-                disabled={savingSales}
-              >
-                {savingSales ? 'Adding…' : 'Add'}
-              </button>
-            </form>
-          </div>
-
-          <input
-            type="search"
-            placeholder="Search by name or mobile"
-            value={salesSearch}
-            onChange={(e) => {
-              setSalesSearch(e.target.value)
-              setSalesPage(1)
-            }}
-            className={inputClass}
-          />
-          <div className={`overflow-x-auto transition-opacity ${loadingSales ? 'opacity-50' : ''}`}>
-            <table className="w-full border-collapse text-left text-[13px]">
-              <thead>
-                <tr>
-                  <th className={thClass}>Name</th>
-                  <th className={thClass}>Mobile</th>
-                  <th className={thClass}>Added</th>
-                  <th className={`${thClass} text-right`}>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {salesPersons.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="px-2.5 py-5 text-center text-slate-500">
-                      {loadingSales
-                        ? 'Loading…'
-                        : salesSearch.trim()
-                          ? `No sales persons match “${salesSearch.trim()}”.`
-                          : 'No sales persons yet.'}
-                    </td>
-                  </tr>
-                ) : (
-                  salesPersons.map((p) => (
-                    <tr key={p._id}>
-                      <td className={`${tdClass} font-bold text-slate-900`}>{p.name}</td>
-                      <td className={`${tdClass} text-slate-600`}>
-                        <a href={`tel:${p.mobile}`} className="hover:underline">
-                          {p.mobile}
-                        </a>
-                      </td>
-                      <td className={`${tdClass} text-slate-500 whitespace-nowrap`}>
-                        {formatDate(p.createdAt)}
-                        <span className="block text-xs">{formatTimeIST(p.createdAt)}</span>
-                      </td>
-                      <td className={`${tdClass} text-right`}>
-                        <button
-                          className={`${btnBase} bg-red-100 px-2.5 py-1 text-xs text-red-700`}
-                          disabled={busyId === p._id}
-                          onClick={() => removeSalesPerson(p)}
-                        >
-                          Remove
-                        </button>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-          {salesPaging && (
-            <Pagination
-              label="Sales person list pages"
-              page={salesPaging.page}
-              totalPages={salesPaging.totalPages}
-              total={salesPaging.total}
-              limit={salesPaging.limit}
-              disabled={loadingSales}
-              onChange={setSalesPage}
-            />
-          )}
-        </>
       ) : (
         <div className="max-w-lg rounded-xl border border-slate-200 bg-slate-50 p-4">
           <PanelTitle icon="banknote" className="mt-0 mb-1">
@@ -1289,6 +1126,7 @@ export default function AdminDashboard() {
         </div>
       )}
 
+      {tab === 'settings' && <AdminRewardShops adminApi={adminApi} />}
       {tab === 'settings' && <AdminLegalPages adminApi={adminApi} />}
       </main>
     </div>

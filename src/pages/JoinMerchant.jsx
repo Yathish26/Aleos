@@ -24,7 +24,7 @@ const STEPS = [
   { label: 'Email', title: 'Verify your business email', text: 'We’ll send a 6-digit code to confirm it before you continue.' },
   { label: 'Business', title: 'Tell us about your business', text: 'Where your shop is and any licences you have.' },
   { label: 'Owner', title: 'Owner & contact details', text: 'Who runs the business and how we can reach you.' },
-  { label: 'Wallet', title: 'Wallet top-up & submit', text: 'Load points to give your customers, then send your application.' },
+  { label: 'Wallet', title: 'Your wallet & submit', text: 'Join free or load points for your customers, then send your application.' },
 ]
 
 const emptyForm = {
@@ -157,6 +157,11 @@ export default function JoinMerchant() {
   // Merchant picks one of the admin's recharge amounts to load at sign-up (lowest picked by default)
   const [rechargeOptions, setRechargeOptions] = useState([])
   const [rechargeValue, setRechargeValue] = useState(0)
+  // prepaid = pay for the first points; postpaid = join free with postpaidPoints (0 until the server sends it).
+  // A payment already made always counts, whatever was picked before it.
+  const [plan, setPlan] = useState('prepaid')
+  const [postpaidPoints, setPostpaidPoints] = useState(0)
+  const isPostpaid = plan === 'postpaid' && postpaidPoints > 0 && !payment
   // How far the sign-up is: each step reached counts, paying makes it 90% (only Submit left).
   // Same formula as signupProgressPercent on the server (shown on the login page).
   const progressPercent = payment ? 90 : Math.round((step / STEPS.length) * 100)
@@ -174,6 +179,7 @@ export default function JoinMerchant() {
         const options = data.signupRechargeOptions || []
         setRechargeOptions(options)
         setRechargeValue(options[0] || 0)
+        setPostpaidPoints(data.postpaidPoints || 0)
       })
       .catch((err) => setLoadError(err.message))
   }, [])
@@ -264,7 +270,7 @@ export default function JoinMerchant() {
   // Saves everything typed so far, and the step, on the server. Needs the verified email. quiet = in the
   // background (after Continue / payment): a failure is shown only as a small note, never blocks the merchant.
   // verified: true when called right after verifying (the emailVerified state hasn't updated yet)
-  async function saveDraft({ quiet = false, step: atStep = step, recharge = rechargeValue, verified = emailVerified } = {}) {
+  async function saveDraft({ quiet = false, step: atStep = step, recharge = rechargeValue, plan: atPlan = plan, verified = emailVerified } = {}) {
     if (!verified) {
       if (!quiet) setDraftError('Verify your email first — then your progress can be saved.')
       return
@@ -280,6 +286,7 @@ export default function JoinMerchant() {
           category,
           step: atStep,
           rechargeAmount: recharge || undefined,
+          plan: atPlan,
           form: Object.fromEntries(Object.entries(form).filter(([k]) => k !== 'email')),
         },
       })
@@ -303,6 +310,7 @@ export default function JoinMerchant() {
     } else if (draft?.rechargeAmount && rechargeOptions.includes(draft.rechargeAmount)) {
       setRechargeValue(draft.rechargeAmount)
     }
+    setPlan(!paid && draft?.plan === 'postpaid' ? 'postpaid' : 'prepaid')
     if (draft?.form) {
       setForm((f) => {
         const next = { ...f }
@@ -402,6 +410,14 @@ export default function JoinMerchant() {
     setPaymentError('')
   }
 
+  function pickPlan(next) {
+    if (next === plan) return
+    setPlan(next)
+    setError('')
+    setPaymentError('')
+    saveDraft({ quiet: true, plan: next })
+  }
+
   // Razorpay Checkout: the server makes the order, the merchant pays in Razorpay's window, the server checks it.
   // (With PAYMENT_MODE unset the server records a test payment straight away and answers { payment }.)
   async function paySignupFee() {
@@ -460,8 +476,8 @@ export default function JoinMerchant() {
         return
       }
     }
-    if (!payment) {
-      setError('Please complete the wallet top-up payment first.')
+    if (!payment && !isPostpaid) {
+      setError('Please complete the wallet top-up payment first, or choose Postpaid to join free.')
       return
     }
     const passwordProblem = checkPassword(password, confirmPassword)
@@ -479,7 +495,13 @@ export default function JoinMerchant() {
       if (!asksFssai) delete body.fssaiNumber // only food businesses send it
       const data = await api('/merchants/register', {
         method: 'POST',
-        body: { ...body, category, password, otp: otp.trim(), signupPaymentId: payment._id },
+        body: {
+          ...body,
+          category,
+          password,
+          otp: otp.trim(),
+          ...(isPostpaid ? { signupPlan: 'postpaid' } : { signupPaymentId: payment._id }),
+        },
       })
       setSubmitted(data.merchant)
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -504,6 +526,8 @@ export default function JoinMerchant() {
             Thanks, {submitted.ownerName}. <strong className="text-slate-700">{submitted.businessName}</strong> (
             {submitted.category}) is now waiting for approval. We'll contact you at{' '}
             <strong className="text-slate-700">{submitted.email}</strong> once it's reviewed.
+            {submitted.signupPlan === 'postpaid' &&
+              ` Your ${submitted.freeSignupPoints.toLocaleString('en-IN')} free points will be added to your wallet when you're approved.`}
           </p>
           {submitted.merchantId && (
             <div className="-mt-4 mb-8 rounded-xl border border-slate-200 bg-slate-50 px-5 py-3">
@@ -862,79 +886,136 @@ export default function JoinMerchant() {
           {/* ---------- Step 5: wallet & submit ---------- */}
           {step === 4 && (
             <>
-              <label className={labelClass}>Choose Wallet Recharge *</label>
-              <div role="radiogroup" className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
-                {rechargeOptions.map((value) => {
-                  const selected = rechargeValue === value
-                  return (
-                    <button
-                      key={value}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      disabled={!!payment}
-                      onClick={() => setRechargeValue(value)}
-                      className={`rounded-xl border-2 px-2 py-3 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:py-4 ${
-                        selected
-                          ? 'border-brand-blue bg-brand-light text-brand-navy'
-                          : 'border-slate-200 bg-white text-slate-700 hover:border-brand-blue/30'
-                      }`}
-                    >
-                      <span className="block text-base font-extrabold sm:text-lg">{rupees(value)}</span>
-                      <span className="block text-[11px] font-semibold text-slate-500 sm:text-xs">
-                        {value.toLocaleString('en-IN')} pts
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
+              {/* Join free or pay for the first points. Gone once a payment is made. */}
+              {postpaidPoints > 0 && !payment && (
+                <>
+                  <div className={labelClass} id="signup-plan-label">
+                    How do you want to join? *
+                  </div>
+                  <div role="radiogroup" aria-labelledby="signup-plan-label" className="mb-5 grid gap-2 sm:grid-cols-2 sm:gap-3">
+                    {[
+                      {
+                        id: 'postpaid',
+                        name: 'Postpaid',
+                        title: 'Join now Free',
+                        text: `Get ${postpaidPoints.toLocaleString('en-IN')} points on your account. No payment now.`,
+                      },
+                      {
+                        id: 'prepaid',
+                        name: 'Prepaid',
+                        title: 'Recharge your wallet',
+                        text: 'Pay now and load the points you need.',
+                      },
+                    ].map((p) => {
+                      const selected = plan === p.id
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          disabled={paying || submitting}
+                          onClick={() => pickPlan(p.id)}
+                          className={`flex flex-col rounded-xl border-2 p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                            selected ? 'border-brand-blue bg-brand-light' : 'border-slate-200 bg-white hover:border-brand-blue/30'
+                          }`}
+                        >
+                          <span className="flex min-h-5 items-center justify-between gap-2 text-xs font-bold text-brand-blue uppercase">
+                            {p.name}
+                            {selected && <Icon name="checkCircle" className="h-5 w-5" />}
+                          </span>
+                          <span className="mt-1 block text-base font-extrabold text-brand-navy">{p.title}</span>
+                          <span className="mt-0.5 block text-[13px] text-slate-500">{p.text}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
 
-              <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-[13px] text-slate-600">
-                <div className="flex justify-between gap-3 py-0.5">
-                  <span>Wallet recharge ({rechargeValue.toLocaleString('en-IN')} points)</span>
-                  <span className="font-semibold whitespace-nowrap text-slate-900">{rupees(rechargeValue)}</span>
-                </div>
-                <div className="flex justify-between gap-3 py-0.5">
-                  <span>GST ({GST_PERCENT})</span>
-                  <span className="font-semibold whitespace-nowrap text-slate-900">{rupees(rechargeGst)}</span>
-                </div>
-                <div className="mt-1.5 flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-900">
-                  <span>Total to pay</span>
-                  <span>{rupees(rechargeTotal)}</span>
-                </div>
-                <p className="mt-2 mb-0 text-xs text-slate-500">
-                  ₹1 = 1 point in your wallet to give to members. You can recharge more any time from your dashboard.
-                </p>
-              </div>
-
-              {paymentError && <div className={errorBoxClass}>{paymentError}</div>}
-              {payment ? (
+              {isPostpaid ? (
                 <div className={infoBoxSuccessClass}>
-                  <Icon name="checkCircle" className={inlineIconClass} />
-                  {rupees(payment.amount)} paid · {payment.points.toLocaleString('en-IN')} points will be added to your
-                  wallet. Ref: {payment.reference}.{' '}
-                  {payment.invoice?.status === 'emailed'
-                    ? `Invoice emailed to ${payment.email}.`
-                    : payment.invoice?.status === 'failed'
-                      ? 'We could not email your invoice. Please contact ALEOS support for a copy.'
-                      : `Your invoice is being emailed to ${payment.email}.`}
+                  <Icon name="gift" className={inlineIconClass} />
+                  Nothing to pay now. {postpaidPoints.toLocaleString('en-IN')} points will be added to your wallet when your
+                  application is approved. Create your password, agree to the terms and submit.
                 </div>
               ) : (
-                <button
-                  type="button"
-                  className={`${btnSecondary} mb-5 w-full py-3`}
-                  disabled={paying || !rechargeValid}
-                  onClick={paySignupFee}
-                >
-                  {paying ? (
-                    'Waiting for payment…'
+                <>
+                  <label className={labelClass}>Choose Wallet Recharge *</label>
+                  <div role="radiogroup" className="mb-4 grid grid-cols-3 gap-2 sm:gap-3">
+                    {rechargeOptions.map((value) => {
+                      const selected = rechargeValue === value
+                      return (
+                        <button
+                          key={value}
+                          type="button"
+                          role="radio"
+                          aria-checked={selected}
+                          disabled={!!payment}
+                          onClick={() => setRechargeValue(value)}
+                          className={`rounded-xl border-2 px-2 py-3 text-center transition-colors disabled:cursor-not-allowed disabled:opacity-60 sm:py-4 ${
+                            selected
+                              ? 'border-brand-blue bg-brand-light text-brand-navy'
+                              : 'border-slate-200 bg-white text-slate-700 hover:border-brand-blue/30'
+                          }`}
+                        >
+                          <span className="block text-base font-extrabold sm:text-lg">{rupees(value)}</span>
+                          <span className="block text-[11px] font-semibold text-slate-500 sm:text-xs">
+                            {value.toLocaleString('en-IN')} pts
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+
+                  <div className="mb-3 rounded-xl border border-slate-200 bg-slate-50 p-4 text-[13px] text-slate-600">
+                    <div className="flex justify-between gap-3 py-0.5">
+                      <span>Wallet recharge ({rechargeValue.toLocaleString('en-IN')} points)</span>
+                      <span className="font-semibold whitespace-nowrap text-slate-900">{rupees(rechargeValue)}</span>
+                    </div>
+                    <div className="flex justify-between gap-3 py-0.5">
+                      <span>GST ({GST_PERCENT})</span>
+                      <span className="font-semibold whitespace-nowrap text-slate-900">{rupees(rechargeGst)}</span>
+                    </div>
+                    <div className="mt-1.5 flex justify-between border-t border-slate-200 pt-2 text-sm font-bold text-slate-900">
+                      <span>Total to pay</span>
+                      <span>{rupees(rechargeTotal)}</span>
+                    </div>
+                    <p className="mt-2 mb-0 text-xs text-slate-500">
+                      ₹1 = 1 point in your wallet to give to members. You can recharge more any time from your dashboard.
+                    </p>
+                  </div>
+
+                  {paymentError && <div className={errorBoxClass}>{paymentError}</div>}
+                  {payment ? (
+                    <div className={infoBoxSuccessClass}>
+                      <Icon name="checkCircle" className={inlineIconClass} />
+                      {rupees(payment.amount)} paid · {payment.points.toLocaleString('en-IN')} points will be added to your
+                      wallet. Ref: {payment.reference}.{' '}
+                      {payment.invoice?.status === 'emailed'
+                        ? `Invoice emailed to ${payment.email}.`
+                        : payment.invoice?.status === 'failed'
+                          ? 'We could not email your invoice. Please contact ALEOS support for a copy.'
+                          : `Your invoice is being emailed to ${payment.email}.`}
+                    </div>
                   ) : (
-                    <>
-                      <Icon name="creditCard" className="mr-2 h-4 w-4" />
-                      Pay {rupees(rechargeTotal)}
-                    </>
+                    <button
+                      type="button"
+                      className={`${btnSecondary} mb-5 w-full py-3`}
+                      disabled={paying || !rechargeValid}
+                      onClick={paySignupFee}
+                    >
+                      {paying ? (
+                        'Waiting for payment…'
+                      ) : (
+                        <>
+                          <Icon name="creditCard" className="mr-2 h-4 w-4" />
+                          Pay {rupees(rechargeTotal)}
+                        </>
+                      )}
+                    </button>
                   )}
-                </button>
+                </>
               )}
 
               <div className="mb-5 rounded-xl border border-slate-200 p-4 text-[13px]">
@@ -961,7 +1042,7 @@ export default function JoinMerchant() {
                 </div>
                 <p className="mt-0 mb-3 text-xs text-slate-500">
                   You'll log in with {form.email.trim() || 'your email'} and this password once you're approved. At
-                  least {PASSWORD_MIN} characters, with a letter and a number.
+                  least {PASSWORD_MIN} characters.
                 </p>
                 <label className={labelClass}>Password</label>
                 <div className="relative">
@@ -1046,7 +1127,7 @@ export default function JoinMerchant() {
                 <button
                   type="submit"
                   className={`${btnPrimary} flex-1 py-3`}
-                  disabled={!payment || !agreed || !password || !confirmPassword || submitting}
+                  disabled={(!payment && !isPostpaid) || !agreed || !password || !confirmPassword || submitting}
                 >
                   {submitting ? 'Submitting…' : 'Submit Application'}
                 </button>

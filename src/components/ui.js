@@ -29,4 +29,7 @@ export const errorBoxClass = `${noticeBase} border-red-500 bg-red-50/60 font-sem
 export const thClass = 'border-b border-slate-200 px-3 py-3 text-xs font-bold uppercase tracking-wide text-slate-500'
 export const tdClass = 'border-b border-slate-100 px-3 py-3.5'
 
+// Merchants who joined free, without paying
+export const badgePostpaidClass = 'rounded-md bg-violet-100 px-2 py-1 text-xs font-bold whitespace-nowrap text-violet-700'
+
 export const badgePointsClass = 'rounded-md bg-green-100 px-2 py-1 font-bold text-green-700'

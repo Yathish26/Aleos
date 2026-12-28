@@ -209,7 +209,10 @@ export default function MerchantDashboard() {
   const { withdrawals, withdrawnToday, dailyWithdrawalLimit, minClaim, withdrawalFeePercent, withdrawalGstPercent } =
     data
   const withdrawLeftToday = Math.max(0, dailyWithdrawalLimit - withdrawnToday)
-  const withdrawMax = Math.min(withdrawLeftToday, walletBalance)
+  // Free Postpaid joining points can be given to customers but not claimed, so that many stay in the wallet
+  const freePoints = merchant.freeSignupPoints ?? 0
+  const claimable = Math.max(0, walletBalance - freePoints)
+  const withdrawMax = Math.min(withdrawLeftToday, claimable)
   const canClaim = withdrawMax >= minClaim
   const withdrawValue = Number(withdrawAmount) || 0
   const withdrawValid = Number.isInteger(withdrawValue) && withdrawValue >= minClaim && withdrawValue <= withdrawMax
@@ -220,7 +223,7 @@ export default function MerchantDashboard() {
       ? `You've reached today's claim limit of ${dailyWithdrawalLimit.toLocaleString('en-IN')} pts — try again tomorrow.`
       : withdrawLeftToday < minClaim
         ? `Only ${withdrawLeftToday.toLocaleString('en-IN')} pts left in today's limit, below the ${minClaim.toLocaleString('en-IN')} pts minimum — try again tomorrow.`
-        : `You need at least ${minClaim.toLocaleString('en-IN')} pts of available credits to make a claim.`
+        : `You need at least ${minClaim.toLocaleString('en-IN')} pts of available credits${freePoints > 0 ? `, not counting your ${freePoints.toLocaleString('en-IN')} free joining points,` : ''} to make a claim.`
   const bankLast4 = merchant.accountNumber ? merchant.accountNumber.slice(-4) : null
 
   // The Merchant ID doubles as a referral code new members can sign up with
@@ -1155,6 +1158,8 @@ export default function MerchantDashboard() {
                   `Claims are reviewed by ALEOS and settled to ${settlementAccount}. The credits are reserved until then.`}{' '}
             Minimum claim {minClaim.toLocaleString('en-IN')} pts · Today: {withdrawnToday.toLocaleString('en-IN')} /{' '}
             {dailyWithdrawalLimit.toLocaleString('en-IN')} pts claimed.
+            {freePoints > 0 &&
+              ` Your ${freePoints.toLocaleString('en-IN')} free joining points are for customers and can't be claimed.`}
           </div>
         </form>
 
@@ -1407,7 +1412,7 @@ export default function MerchantDashboard() {
             <input
               type="password"
               autoComplete="new-password"
-              placeholder={`At least ${PASSWORD_MIN} characters, a letter and a number`}
+              placeholder={`At least ${PASSWORD_MIN} characters`}
               maxLength={72}
               value={pwNew}
               onChange={(e) => setPwNew(e.target.value)}

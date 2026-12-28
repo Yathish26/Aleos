@@ -372,7 +372,7 @@ export default function MemberLogin() {
             <input
               type="password"
               autoComplete="new-password"
-              placeholder={`At least ${PASSWORD_MIN} characters, a letter and a number`}
+              placeholder={`At least ${PASSWORD_MIN} characters`}
               maxLength={72}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}

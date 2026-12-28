@@ -98,7 +98,7 @@ export default function MemberPassword({ member, token, onSaved, onExpired }) {
             id="member-new-password"
             type="password"
             autoComplete="new-password"
-            placeholder={`At least ${PASSWORD_MIN} characters, a letter and a number`}
+            placeholder={`At least ${PASSWORD_MIN} characters`}
             maxLength={72}
             value={password}
             onChange={(e) => setPassword(e.target.value)}

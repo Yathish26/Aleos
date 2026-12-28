@@ -11,54 +11,29 @@ import { btnPrimary, btnSecondary, errorBoxClass, inputClass, labelClass } from 
 import { useAuth } from '../store/auth'
 import { rememberMemberHasPassword } from '../store/loginPreference'
 
-// Sample partner shops and the reward % each offers (illustration only, not real merchants)
-const sampleShops = [
-  // instagram / facebook / google: sample social pages, shown as text only (not linked, since these shops are made up)
-  {
-    emoji: '🥞',
-    shop: 'Sri Ganesh Upahara',
-    note: 'Tiffin · Moodbidri',
-    percent: 10,
-    instagram: 'ganesh_upahar',
-    facebook: 'Sri Ganesh Upahara',
-    google: true,
-  },
-  {
-    emoji: '☕',
-    shop: 'Kambada Cafe',
-    note: 'Cafe · Moodbidri',
-    percent: 10,
-    instagram: 'kadamba_cafe',
-    facebook: 'Kambada Cafe',
-    google: true,
-  },
-  {
-    emoji: '🛍️',
-    shop: 'Vaishnavi Silks',
-    note: 'Sarees · Moodbidri',
-    percent: 5,
-    instagram: 'vaishnavi_silks',
-    facebook: 'Vaishnavi Silks',
-    google: true,
-  },
-]
-
-// One small icon + text per social page a shop has: Instagram, Facebook, Google Business Profile
+// One small icon + link per social page a shop has: Instagram, Facebook, Google Business Profile
 function ShopSocials({ shop }) {
+  // instagram.com/myshop -> @myshop
+  const handle = shop.instagramUrl?.match(/instagram\.com\/([\w.]+)\/?(?:\?|$)/i)?.[1]
   const items = [
-    shop.instagram && { icon: 'instagram', label: 'Instagram', text: `@${shop.instagram}`, tone: 'text-pink-600' },
-    shop.facebook && { icon: 'facebook', label: 'Facebook', text: shop.facebook, tone: 'text-blue-600' },
-    shop.google && { icon: 'mapPin', label: 'Google Business Profile', text: 'Google Business', tone: 'text-emerald-600' },
+    shop.instagramUrl && { icon: 'instagram', href: shop.instagramUrl, text: handle ? `@${handle}` : 'Instagram', tone: 'text-pink-600' },
+    shop.facebookUrl && { icon: 'facebook', href: shop.facebookUrl, text: 'Facebook', tone: 'text-blue-600' },
+    shop.googleUrl && { icon: 'mapPin', href: shop.googleUrl, text: 'Google Business', tone: 'text-emerald-600' },
   ].filter(Boolean)
   if (!items.length) return null
   return (
     <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
       {items.map((it) => (
-        <span key={it.icon} className={`flex min-w-0 max-w-full items-center gap-1 text-xs font-semibold ${it.tone}`}>
+        <a
+          key={it.icon}
+          href={it.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`flex min-w-0 max-w-full items-center gap-1 text-xs font-semibold hover:underline ${it.tone}`}
+        >
           <Icon name={it.icon} className="h-3.5 w-3.5 shrink-0" />
-          <span className="sr-only">{it.label}:</span>
-          <span className="truncate leading-none">{it.text}</span>
-        </span>
+          <span className="truncate leading-tight">{it.text}</span>
+        </a>
       ))}
     </div>
   )
@@ -69,6 +44,8 @@ export default function MemberDashboard() {
   const { memberToken, signOutMember } = useAuth()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
+  // "Shops Offering Rewards", set by the admin in Settings
+  const [shops, setShops] = useState([])
   const [copied, setCopied] = useState(false)
   // Name typed in the one-time "add your name" box (members a merchant added by email start with no name)
   const [nameDraft, setNameDraft] = useState(null)
@@ -99,6 +76,13 @@ export default function MemberDashboard() {
         else setError(err.message)
       })
   }, [memberToken, signOutMember])
+
+  useEffect(() => {
+    if (!memberToken) return
+    api('/reward-shops')
+      .then((d) => setShops(d.shops))
+      .catch(() => {}) // the section just stays hidden; the rest of the dashboard still works
+  }, [memberToken])
 
   // So the login page opens on "Use Password" next time if they have one (also right after they set it)
   useEffect(() => {
@@ -344,22 +328,24 @@ Start today in 2 minutes: ${merchantLink}`
         </div>
       </div>
 
-      <div className="mb-5 rounded-2xl border border-brand-blue/20 bg-brand-light/50 p-4 sm:p-5">
-        <PanelTitle icon="store">Shops Offering Rewards</PanelTitle>
-        <div className="space-y-2.5">
-          {sampleShops.map((s) => (
-            <div key={s.shop} className="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm sm:px-3.5 sm:py-3">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-light text-lg">{s.emoji}</span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-sm font-bold text-brand-navy">{s.shop}</div>
-                <div className="text-xs text-slate-500">{s.note}</div>
-                <ShopSocials shop={s} />
+      {shops.length > 0 && (
+        <div className="mb-5 rounded-2xl border border-brand-blue/20 bg-brand-light/50 p-4 sm:p-5">
+          <PanelTitle icon="store">Shops Offering Rewards</PanelTitle>
+          <div className="space-y-2.5">
+            {shops.map((s) => (
+              <div key={s._id} className="flex items-center gap-3 rounded-2xl bg-white px-3 py-2.5 shadow-sm sm:px-3.5 sm:py-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-light text-lg">{s.emoji}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-bold text-brand-navy">{s.name}</div>
+                  {s.note && <div className="text-xs text-slate-500">{s.note}</div>}
+                  <ShopSocials shop={s} />
+                </div>
+                <span className="text-sm font-extrabold whitespace-nowrap text-emerald-600">{s.percent}% rewards</span>
               </div>
-              <span className="text-sm font-extrabold whitespace-nowrap text-emerald-600">{s.percent}% rewards</span>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="mb-5 rounded-2xl border border-brand-blue/20 bg-brand-light/50 p-4 sm:p-5">
         <PanelTitle icon="gift">Refer New Members & Share</PanelTitle>

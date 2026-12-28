@@ -5,7 +5,7 @@ import Icon, { inlineIconClass } from '../components/Icon'
 import Layout from '../components/Layout'
 import MerchantHistory from '../components/MerchantHistory'
 import PanelTitle from '../components/PanelTitle'
-import { btnBase, btnSuccess, errorBoxClass, tdClass, thClass } from '../components/ui'
+import { badgePostpaidClass, btnBase, btnSuccess, errorBoxClass, tdClass, thClass } from '../components/ui'
 import { useAuth } from '../store/auth'
 
 const statusBadge = {
@@ -83,6 +83,8 @@ export default function AdminMerchantProfile() {
     try {
       const { merchant } = await adminApi(`/admin/merchants/${id}/status`, { method: 'PATCH', body: { status } })
       setData((d) => ({ ...d, merchant }))
+      // Approving can add free points: reload so the passbook shows them
+      setData(await adminApi(`/admin/merchants/${id}`))
     } catch (err) {
       setError(err.message)
     } finally {
@@ -126,6 +128,7 @@ export default function AdminMerchantProfile() {
               </span>
             )}
             <span className={`rounded-md px-2 py-0.5 text-xs font-bold capitalize ${statusBadge[m.status]}`}>{m.status}</span>
+            {m.signupPlan === 'postpaid' && <span className={badgePostpaidClass}>Postpaid</span>}
             <span className="text-xs text-slate-500">{m.category}</span>
           </div>
         </div>
@@ -181,6 +184,11 @@ export default function AdminMerchantProfile() {
         </Row>
         <Row label="Discount to Members">{`${m.discountPercent ?? 10}%`}</Row>
         <Row label="Members Referred">{String(summary.referrals)}</Row>
+        {!m.isMaster && (
+          <Row label="Sign-up Plan">
+            {m.signupPlan === 'postpaid' ? `Postpaid: ${pts(m.freeSignupPoints)} free, ${m.freePointsPending ? 'added when you approve' : 'added to the wallet'}` : 'Prepaid'}
+          </Row>
+        )}
         <Row label="Applied">{`${formatDate(m.createdAt)}, ${formatTimeIST(m.createdAt)}`}</Row>
       </Section>
 
